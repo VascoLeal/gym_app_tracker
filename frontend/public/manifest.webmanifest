@@ -1,6 +1,6 @@
 {
-  "name": "voacs",
-  "short_name": "voacs",
+  "name": "Mesocycle Tracker",
+  "short_name": "Mesocycle Tracker",
   "description": "Hypertrophy training: planned, logged and progressed.",
   "start_url": "/",
   "scope": "/",
