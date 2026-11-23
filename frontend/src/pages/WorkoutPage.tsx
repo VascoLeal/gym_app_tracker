@@ -11,103 +11,145 @@ import {
   type SetPerformance,
   type WorkoutSession,
 } from "../api/sessions";
+import { SET_TYPE_LABELS, WARMUP_SET } from "../constants";
 
-// One row per set: either the read-only result of an already-logged set,
-// or an input form for the next one. Weight is pre-filled from the
-// prescription's target_weight (decided before lifting); reps/RPE are only
-// known after, so they start blank — matches the 2026-09-02 design note
-// this screen is finally implementing for real.
-function SetRow({
-  setNumber,
+interface LoggedValues {
+  weight: number | null;
+  reps: number;
+  rpe: number | null;
+  notes: string;
+}
+
+function describeTarget(prescribed: PrescribedSet): string {
+  const reps =
+    prescribed.rep_range_min === prescribed.rep_range_max
+      ? `${prescribed.rep_range_min} reps`
+      : `${prescribed.rep_range_min}–${prescribed.rep_range_max} reps`;
+  return [
+    prescribed.target_weight != null ? `${prescribed.target_weight} kg` : null,
+    reps,
+    prescribed.target_rpe != null ? `RPE ${prescribed.target_rpe}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function describePerformed(performed: SetPerformance): string {
+  const weight = performed.actual_weight != null ? `${performed.actual_weight} kg × ` : "";
+  const rpe = performed.actual_rpe != null ? ` @ RPE ${performed.actual_rpe}` : "";
+  return `${weight}${performed.actual_reps ?? "–"}${rpe}`;
+}
+
+function SetHeading({ prescribed, label }: { prescribed: PrescribedSet | null; label: string }) {
+  return (
+    <span className="set-heading">
+      <span className="set-label">{label}</span>
+      {prescribed && (
+        <>
+          <span className="set-badge">
+            {SET_TYPE_LABELS[prescribed.set_type] ?? prescribed.set_type}
+          </span>
+          <span className="set-tempo">{prescribed.tempo} tempo</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+// The input form for one set. Its state belongs to this set alone: the parent
+// renders it with a key of the set's prescription id, so React creates a fresh
+// form for each set instead of reusing the previous one's typed values (A1).
+// Weight starts at the target because it's chosen before lifting. Reps and
+// RPE only exist after the set, so the targets are shown as placeholders
+// rather than values, and one tap can't log a result nobody performed.
+function SetForm({
   prescribed,
-  performed,
   onLog,
 }: {
-  setNumber: number;
   prescribed: PrescribedSet | null;
-  performed: SetPerformance | null;
-  onLog: (weight: number | null, reps: number | null, rpe: number | null, notes: string) => Promise<void>;
+  onLog: (values: LoggedValues) => Promise<void>;
 }) {
+  const asksForRpe = prescribed?.set_type !== WARMUP_SET;
   const [weight, setWeight] = useState(prescribed?.target_weight?.toString() ?? "");
   const [reps, setReps] = useState("");
   const [rpe, setRpe] = useState("");
   const [notes, setNotes] = useState("");
   const [isLogging, setIsLogging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  if (performed) {
-    return (
-      <div className="set-row set-row-done">
-        <span className="set-label">Set {setNumber}</span>
-        <span>
-          {performed.actual_weight ?? "–"}kg × {performed.actual_reps ?? "–"} @ RPE{" "}
-          {performed.actual_rpe ?? "–"}
-        </span>
-        {performed.notes && <span className="set-note">{performed.notes}</span>}
-      </div>
-    );
+  const canLog = reps !== "" && (!asksForRpe || rpe !== "");
+
+  async function handleLog() {
+    setError(null);
+    setIsLogging(true);
+    try {
+      await onLog({
+        weight: weight === "" ? null : Number(weight),
+        reps: Number(reps),
+        rpe: asksForRpe ? Number(rpe) : null,
+        notes,
+      });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't save this set. Try again.");
+    } finally {
+      setIsLogging(false);
+    }
   }
 
-  const target = prescribed
-    ? `${prescribed.rep_range_min}-${prescribed.rep_range_max} reps${
-        prescribed.target_rpe != null ? ` @ RPE ${prescribed.target_rpe}` : ""
-      }`
-    : "extra set";
+  const repsHint = prescribed
+    ? prescribed.rep_range_min === prescribed.rep_range_max
+      ? `${prescribed.rep_range_min}`
+      : `${prescribed.rep_range_min}–${prescribed.rep_range_max}`
+    : "";
 
   return (
-    <div className="set-row">
-      <span className="set-label">
-        Set {setNumber} <span className="set-target">({target})</span>
-      </span>
-      <div className="set-inputs">
-        <input
-          type="number"
-          inputMode="decimal"
-          placeholder="kg"
-          value={weight}
-          onChange={(e) => setWeight(e.target.value)}
-        />
-        <input
-          type="number"
-          inputMode="numeric"
-          placeholder="reps"
-          value={reps}
-          onChange={(e) => setReps(e.target.value)}
-        />
-        <input
-          type="number"
-          inputMode="decimal"
-          placeholder="RPE"
-          value={rpe}
-          onChange={(e) => setRpe(e.target.value)}
-        />
+    <>
+      <div className={asksForRpe ? "set-inputs" : "set-inputs set-inputs-2"}>
+        <label>
+          kg
+          <input
+            type="number"
+            inputMode="decimal"
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
+          />
+        </label>
+        <label>
+          reps
+          <input
+            type="number"
+            inputMode="numeric"
+            placeholder={repsHint}
+            value={reps}
+            onChange={(e) => setReps(e.target.value)}
+          />
+        </label>
+        {asksForRpe && (
+          <label>
+            RPE
+            <input
+              type="number"
+              inputMode="decimal"
+              placeholder={prescribed?.target_rpe?.toString() ?? ""}
+              value={rpe}
+              onChange={(e) => setRpe(e.target.value)}
+            />
+          </label>
+        )}
       </div>
       <input
         type="text"
+        aria-label="Note"
         placeholder="Note (optional)"
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         className="set-note-input"
       />
-      <button
-        type="button"
-        disabled={isLogging}
-        onClick={async () => {
-          setIsLogging(true);
-          try {
-            await onLog(
-              weight ? Number(weight) : null,
-              reps ? Number(reps) : null,
-              rpe ? Number(rpe) : null,
-              notes
-            );
-          } finally {
-            setIsLogging(false);
-          }
-        }}
-      >
+      {error && <p className="auth-error">{error}</p>}
+      <button type="button" disabled={!canLog || isLogging} onClick={handleLog}>
         {isLogging ? "Logging…" : "Log set"}
       </button>
-    </div>
+    </>
   );
 }
 
@@ -120,57 +162,115 @@ function ExerciseCard({
   token: string;
   onLogged: () => void;
 }) {
-  const nextIndex = exercise.performed_sets.length;
-  const rows = exercise.performed_sets.map((performed, i) => ({
-    setNumber: i + 1,
-    prescribed: exercise.prescribed_sets[i] ?? null,
-    performed,
-  }));
-  // One extra row for the next set to log: the matching prescribed set if
-  // there is one, otherwise an unprescribed "extra set" row.
-  const hasMoreToLog =
-    nextIndex < exercise.prescribed_sets.length || exercise.prescribed_sets.length === 0;
+  // The set the athlete tapped, if any. Otherwise the first set not yet logged.
+  const [chosenId, setChosenId] = useState<number | null>(null);
 
-  async function handleLog(
-    weight: number | null,
-    reps: number | null,
-    rpe: number | null,
-    notes: string
-  ) {
-    const nextPrescribed = exercise.prescribed_sets[nextIndex] ?? null;
-    await logSet(
-      exercise.id,
-      {
-        set_prescription_id: nextPrescribed?.id ?? null,
-        actual_weight: weight,
-        actual_reps: reps,
-        actual_rpe: rpe,
-        notes: notes || null,
-      },
-      token
-    );
-    onLogged();
+  const prescribedSets = exercise.prescribed_sets
+    .slice()
+    .sort((a, b) => a.set_number - b.set_number);
+  // Pair each logged set with its own prescription by id, never by position.
+  const loggedById = new Map<number, SetPerformance>();
+  for (const performed of exercise.performed_sets) {
+    if (performed.set_prescription_id != null) {
+      loggedById.set(performed.set_prescription_id, performed);
+    }
+  }
+  const extraSets = exercise.performed_sets.filter((s) => s.set_prescription_id == null);
+  const firstPending = prescribedSets.find((p) => !loggedById.has(p.id));
+  const activeId =
+    chosenId !== null && !loggedById.has(chosenId) ? chosenId : (firstPending?.id ?? null);
+  const loggedCount = prescribedSets.filter((p) => loggedById.has(p.id)).length;
+
+  async function log(setPrescriptionId: number | null, values: LoggedValues) {
+    try {
+      await logSet(
+        exercise.id,
+        {
+          set_prescription_id: setPrescriptionId,
+          actual_weight: values.weight,
+          actual_reps: values.reps,
+          actual_rpe: values.rpe,
+          notes: values.notes || null,
+        },
+        token
+      );
+      setChosenId(null);
+      onLogged();
+    } catch (err) {
+      // A 409 means the screen is out of date (already logged, or the session
+      // ended elsewhere), so reload it as well as showing the message.
+      if (err instanceof ApiError && err.status === 409) onLogged();
+      throw err;
+    }
   }
 
   return (
     <div className="exercise-card">
-      <h2>{exercise.exercise_name}</h2>
-      {rows.map((row) => (
-        <SetRow
-          key={row.setNumber}
-          setNumber={row.setNumber}
-          prescribed={row.prescribed}
-          performed={row.performed}
-          onLog={handleLog}
-        />
+      <div className="exercise-card-header">
+        <h2>{exercise.exercise_name}</h2>
+        {prescribedSets.length > 0 && (
+          <span className="set-progress">
+            {loggedCount}/{prescribedSets.length} sets
+          </span>
+        )}
+      </div>
+
+      {prescribedSets.map((prescribed) => {
+        const performed = loggedById.get(prescribed.id);
+        const label = `Set ${prescribed.set_number}`;
+
+        if (performed) {
+          return (
+            <div key={prescribed.id} className="set-row set-row-done">
+              <SetHeading prescribed={prescribed} label={label} />
+              <span className="set-target">Target: {describeTarget(prescribed)}</span>
+              <span className="set-result">Done: {describePerformed(performed)}</span>
+              {performed.notes && <span className="set-note">{performed.notes}</span>}
+            </div>
+          );
+        }
+
+        if (prescribed.id === activeId) {
+          return (
+            <div key={prescribed.id} className="set-row set-row-active">
+              <SetHeading prescribed={prescribed} label={label} />
+              <span className="set-target">Target: {describeTarget(prescribed)}</span>
+              <SetForm prescribed={prescribed} onLog={(values) => log(prescribed.id, values)} />
+            </div>
+          );
+        }
+
+        return (
+          <button
+            key={prescribed.id}
+            type="button"
+            className="set-row set-row-pending"
+            onClick={() => setChosenId(prescribed.id)}
+          >
+            <SetHeading prescribed={prescribed} label={label} />
+            <span className="set-target">Target: {describeTarget(prescribed)}</span>
+          </button>
+        );
+      })}
+
+      {extraSets.map((performed, i) => (
+        <div key={performed.id} className="set-row set-row-done">
+          <SetHeading prescribed={null} label={`Extra set ${i + 1}`} />
+          <span className="set-result">Done: {describePerformed(performed)}</span>
+          {performed.notes && <span className="set-note">{performed.notes}</span>}
+        </div>
       ))}
-      {hasMoreToLog && (
-        <SetRow
-          setNumber={nextIndex + 1}
-          prescribed={exercise.prescribed_sets[nextIndex] ?? null}
-          performed={null}
-          onLog={handleLog}
-        />
+
+      {prescribedSets.length === 0 && (
+        <div className="set-row set-row-active">
+          <SetHeading prescribed={null} label={`Set ${extraSets.length + 1}`} />
+          <span className="set-target">No sets planned for this exercise this week.</span>
+          <SetForm
+            key={`extra-${extraSets.length}`}
+            prescribed={null}
+            onLog={(values) => log(null, values)}
+          />
+        </div>
       )}
     </div>
   );

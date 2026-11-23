@@ -132,11 +132,78 @@ button:disabled {
 }
 
 .set-row-done {
-  flex-direction: row;
+  gap: 4px;
+  color: var(--text);
+}
+
+/* Not-yet-logged sets are buttons: tapping one opens it for logging. */
+.set-row-pending {
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 10px 0 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  gap: 4px;
+  width: 100%;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.set-row-active {
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-bg);
+}
+
+.set-row-active:first-of-type {
+  padding-top: 10px;
+  border-top: 1px solid var(--accent-border);
+}
+
+.exercise-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.exercise-card-header h2 {
+  margin: 0;
+}
+
+.set-progress {
+  font-size: 14px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.set-heading {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
+}
+
+.set-badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-h);
+}
+
+.set-tempo {
+  font-size: 13px;
   color: var(--text);
+}
+
+.set-result {
+  color: var(--text-h);
 }
 
 .set-label {
@@ -159,6 +226,24 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+.set-inputs-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.set-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* Targets shown as placeholders must stay visibly fainter than real values. */
+.set-inputs input::placeholder {
+  color: var(--text);
+  opacity: 0.45;
 }
 
 .set-inputs input,
@@ -246,8 +331,23 @@ button:disabled {
 .template-card li {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
+}
+
+.template-exercise-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Square, thumb-sized buttons for moving an exercise up or down a day. */
+.order-button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 18px;
 }
 
 .exercise-picker {

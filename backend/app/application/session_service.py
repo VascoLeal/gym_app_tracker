@@ -58,6 +58,13 @@ class SetPrescriptionMismatch(Exception):
     pass
 
 
+class SetAlreadyLogged(Exception):
+    """Each prescribed set is performed once per session. Rejecting a second
+    log protects against a double tap now, and against a retried request
+    once offline sync arrives."""
+    pass
+
+
 def start_session(db: Session, mesocycle_id: int, athlete_id: int) -> WorkoutSessionModel:
     """Starts a session for whatever current_position() says is next —
     the caller doesn't get to pick, per the fixed-rotation decision."""
@@ -124,6 +131,11 @@ def log_set(
     if performed_exercise is None or performed_exercise.workout_session.mesocycle.athlete_id != athlete_id:
         raise SessionNotFound(performed_exercise_id)
 
+    # A completed or abandoned session is history; adding to it would change
+    # what the progression engine already decided from it.
+    if performed_exercise.workout_session.status != "in_progress":
+        raise InvalidSessionState(performed_exercise.workout_session.status)
+
     if set_prescription_id is not None:
         prescription_set = (
             db.query(SetPrescriptionModel)
@@ -140,6 +152,17 @@ def log_set(
         )
         if not belongs_to_this_slot:
             raise SetPrescriptionMismatch(set_prescription_id)
+
+        already_logged = (
+            db.query(SetPerformanceModel)
+            .filter(
+                SetPerformanceModel.performed_exercise_id == performed_exercise_id,
+                SetPerformanceModel.set_prescription_id == set_prescription_id,
+            )
+            .first()
+        )
+        if already_logged is not None:
+            raise SetAlreadyLogged(set_prescription_id)
 
     existing_count = (
         db.query(SetPerformanceModel)

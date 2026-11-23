@@ -10,6 +10,21 @@ export const SET_TYPES = [
   "myo_rep_set",
 ];
 
+// The backend decides what a warm-up means for training (no target RPE,
+// ignored by progression). The workout screen only uses this to hide the
+// RPE input, since the server never asks for one on these sets.
+export const WARMUP_SET = "warmup_set";
+
+export const SET_TYPE_LABELS: Record<string, string> = {
+  warmup_set: "Warm-up",
+  straight_set: "Straight",
+  super_set: "Superset",
+  circuit_set: "Circuit",
+  drop_set: "Drop set",
+  pyramid_set: "Pyramid",
+  myo_rep_set: "Myo-reps",
+};
+
 export const TEMPOS = ["normal", "slow", "explosive", "paused"];
 
 export const DELOAD_STRATEGIES = ["rest", "reduced_load", "none"];

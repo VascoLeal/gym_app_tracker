@@ -1,0 +1,141 @@
+"""Rules for logging a set: only into an in-progress session, each prescribed
+set once, and warm-up sets carry no target RPE."""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.api.main import app
+from app.infrastructure.database import Base, get_db
+from app.infrastructure.seed_data import seed
+
+
+@pytest.fixture()
+def client():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    db = TestingSessionLocal()
+    seed(db)
+    db.close()
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    test_client = TestClient(app)
+    credentials = {"email": "lifter@example.com", "password": "correct-horse-battery"}
+    test_client.post("/auth/register", json=credentials)
+    token = test_client.post("/auth/login", json=credentials).json()["access_token"]
+    test_client.headers["Authorization"] = f"Bearer {token}"
+    yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def session(client):
+    """An in-progress session for a week 1 prescription of a warm-up set
+    followed by two working sets, as returned by the API."""
+    exercises = {e["name"]: e["id"] for e in client.get("/exercises").json()}
+    draft = client.post(
+        "/mesocycles",
+        json={
+            "name": "Block 1",
+            "number_of_weeks": 4,
+            "deload_strategy": "none",
+            "workout_templates": [{
+                "name": "Push A", "order_in_split": 1,
+                "exercise_ids": [exercises["Barbell Bench Press"]],
+            }],
+        },
+    ).json()
+    mesocycle = client.post(f"/mesocycles/{draft['id']}/start").json()
+    slot = mesocycle["workout_templates"][0]["exercises"][0]
+
+    def working(weight):
+        return {"set_type": "straight_set", "tempo": "normal",
+                "rep_range_min": 8, "rep_range_max": 10, "target_weight": weight}
+
+    client.post(
+        f"/template-exercises/{slot['id']}/prescriptions",
+        json={
+            "week_id": mesocycle["weeks"][0]["id"], "notes": "",
+            "sets": [
+                {"set_type": "warmup_set", "tempo": "normal",
+                 "rep_range_min": 10, "rep_range_max": 10, "target_weight": 20.0},
+                working(60.0),
+                working(65.0),
+            ],
+        },
+    )
+    return client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+
+
+def _log(client, session, prescribed_index, **performance):
+    performed_exercise = session["performed_exercises"][0]
+    return client.post(
+        f"/performed-exercises/{performed_exercise['id']}/sets",
+        json={
+            "set_prescription_id": performed_exercise["prescribed_sets"][prescribed_index]["id"],
+            "actual_weight": 60.0, "actual_reps": 9, "actual_rpe": 7.0,
+            **performance,
+        },
+    )
+
+
+def test_warmup_sets_have_no_target_rpe_but_working_sets_keep_the_weeks(client, session):
+    warmup, first_working, second_working = session["performed_exercises"][0]["prescribed_sets"]
+    assert warmup["target_rpe"] is None
+    assert first_working["target_rpe"] == 7.0
+    assert second_working["target_rpe"] == 7.0
+
+
+def test_a_warmup_set_can_be_logged_without_rpe(client, session):
+    response = _log(client, session, 0, actual_weight=20.0, actual_reps=10, actual_rpe=None)
+    assert response.status_code == 201
+    assert response.json()["actual_rpe"] is None
+
+
+def test_sets_can_be_logged_out_of_order_against_their_own_prescription(client, session):
+    prescribed = session["performed_exercises"][0]["prescribed_sets"]
+
+    assert _log(client, session, 2, actual_weight=65.0).status_code == 201
+    assert _log(client, session, 1, actual_weight=60.0).status_code == 201
+
+    logged = client.get(f"/workout-sessions/{session['id']}").json()
+    by_prescription = {
+        s["set_prescription_id"]: s["actual_weight"]
+        for s in logged["performed_exercises"][0]["performed_sets"]
+    }
+    assert by_prescription == {prescribed[2]["id"]: 65.0, prescribed[1]["id"]: 60.0}
+
+
+def test_the_same_prescribed_set_cannot_be_logged_twice(client, session):
+    assert _log(client, session, 1).status_code == 201
+
+    second = _log(client, session, 1)
+    assert second.status_code == 409
+    assert second.json()["detail"] == "This set has already been logged."
+
+    logged = client.get(f"/workout-sessions/{session['id']}").json()
+    assert len(logged["performed_exercises"][0]["performed_sets"]) == 1
+
+
+@pytest.mark.parametrize("ending", ["complete", "abandon"])
+def test_sets_cannot_be_logged_once_the_session_has_ended(client, session, ending):
+    assert _log(client, session, 1).status_code == 201
+    client.post(f"/workout-sessions/{session['id']}/{ending}")
+
+    late = _log(client, session, 2)
+    assert late.status_code == 409
+    assert "not in progress" in late.json()["detail"]

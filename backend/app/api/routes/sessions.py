@@ -15,6 +15,7 @@ from app.application.session_service import (
     MesocycleNotActive,
     SessionAlreadyInProgress,
     SessionNotFound,
+    SetAlreadyLogged,
     SetPrescriptionMismatch,
     abandon_session,
     complete_session,
@@ -24,6 +25,7 @@ from app.application.session_service import (
     start_session,
 )
 from app.application.mesocycle_service import MesocycleNotFound
+from app.domain.set_types import is_warmup
 from app.infrastructure.database import get_db
 from app.infrastructure.models import AthleteModel
 from app.infrastructure.session_models import WorkoutSessionModel
@@ -38,12 +40,13 @@ def _session_to_response(db: Session, ws: WorkoutSessionModel) -> WorkoutSession
         if pe.template_exercise_id is not None:
             prescription = get_prescription_for(db, pe.template_exercise_id, ws.week_id)
             if prescription is not None:
-                target_rpe = prescription.week.target_rpe
+                week_target_rpe = prescription.week.target_rpe
                 prescribed_sets = [
                     PrescribedSetResponse(
                         id=s.id, set_number=s.set_number, set_type=s.set_type.name,
                         tempo=s.tempo.name, rep_range_min=s.rep_range_min,
-                        rep_range_max=s.rep_range_max, target_rpe=target_rpe,
+                        rep_range_max=s.rep_range_max,
+                        target_rpe=None if is_warmup(s.set_type.name) else week_target_rpe,
                         target_weight=s.target_weight,
                     )
                     for s in prescription.sets
@@ -154,6 +157,16 @@ def log_set_route(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="set_prescription_id doesn't belong to this exercise's slot for this week.",
+        ) from exc
+    except InvalidSessionState as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Session is '{exc.args[0]}', not in progress.",
+        ) from exc
+    except SetAlreadyLogged as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This set has already been logged.",
         ) from exc
     return SetPerformanceResponse(
         id=s.id, set_prescription_id=s.set_prescription_id, set_number=s.set_number,
