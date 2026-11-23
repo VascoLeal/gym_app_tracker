@@ -1,6 +1,6 @@
 # Project Brief — Living Document
 
-*Last updated: 2026-11-13. This file changes as the project evolves. See `constitution.md` for durable principles this brief must stay consistent with.*
+*Last updated: 2026-11-23. This file changes as the project evolves. See `constitution.md` for durable principles this brief must stay consistent with.*
 
 ## 1. Context & Constraints (current)
 
@@ -54,7 +54,7 @@ Everything in the Future Capabilities list below.
 - Internal segment structure of heterogeneous set types (a drop set's individual load/rep segments, a myo-rep's activation set + mini-sets) — SetPrescription currently models these as a single row like any other set; needs its own design pass once Set Performance is being built, since the two should mirror each other.
 - Volume progression (adding sets across weeks, not just adjusting weight) — a legitimate, common hypertrophy technique the reference app (RP Hypertrophy) is known for; deliberately deferred out of the v1 progression engine to keep the auto-generated recommendation's reasoning simple (one variable changing, one sentence explaining why), not because it isn't valuable.
 - Real offline support (Dexie/IndexedDB, sync queue) — the Home/Workout screens are plain online-only React for now, deliberately. Sequenced this way so learning "fetch and display API data in React" and "make it work with zero connectivity" don't happen in the same step; offline is its own dedicated milestone once the online version is solid.
-- Deployment — live since 2026-11-13; installing on Android (from Chrome) and on the iPhone is still to be verified. See Decisions Log and `deployment.md`.
+- ~~Deployment~~ — live since 2026-11-13, installed on both phones 2026-11-23. See Decisions Log and `deployment.md`.
 
 ## 4. Future Capabilities Backlog
 
@@ -79,6 +79,8 @@ Everything in the Future Capabilities list below.
 - Social features
 
 ## 5. Decisions Log
+
+- **2026-11-23** — M0 is done: the author installed the app on both phones (Android from Chrome, and the iPhone) and confirmed it works, closing what the 2026-11-13 entry left open. The installed app's name in `manifest.webmanifest` is now "Mesocycle Tracker" (author's change); the page title and on-screen headings still say "voacs", pending the author's call on whether the rename is meant everywhere.
 
 - **2026-11-13** — The app is live on Render (`https://voacs.onrender.com`, API at `https://voacs-api.onrender.com`) with its own Neon production project. The author ran the phone check in `deployment.md` in the phone's browser and installed the app on a PC; M0 stays open until the app is installed on both phones. The first Android install attempt was blocked by Google Play Protect ("built for an older version of Android"). This is a known problem when a browser other than Chrome, such as Samsung Internet, builds the installed app's Android package itself; Chrome's package is built and signed by Google and is trusted. The runbook now says to install from Chrome and never to override the warning. This settles what the 2026-11-06 entry couldn't verify locally: Render built with uv (0.13.7) and Python 3.14.10 as configured, migrations and the seed ran in the build command, the route rewrite and the PC install work, and changing `REGISTRATION_ALLOWED_EMAILS` only needs a save and a restart. Every build logs a harmless `VIRTUAL_ENV ... does not match` warning: Render expects the virtual environment at the repo root, while `rootDir: backend` makes uv use `backend/.venv` for both build and start. It was left alone rather than silenced with an extra environment variable, and `deployment.md` now explains it along with the other normal log lines (404s on `/`, health checks). `deployment.md` was also rewritten after the author found it unclear: the dev/production database split, how the two services point at each other, what the email allowlist does, and what renaming the app would cost (Render fixes `.onrender.com` addresses at creation, so a new name means a custom domain or new services). Workflow note: the author merges finished work to `main` through GitHub pull requests.
 
