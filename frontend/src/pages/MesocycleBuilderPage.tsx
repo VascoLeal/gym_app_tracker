@@ -9,6 +9,7 @@ import {
   getMesocycle,
   removeTemplateExercise,
   removeWorkoutTemplate,
+  reorderTemplateExercise,
   startMesocycle,
   type Mesocycle,
 } from "../api/mesocycles";
@@ -123,22 +124,52 @@ function TemplatesSection({
               {template.exercises
                 .slice()
                 .sort((a, b) => a.order_in_workout - b.order_in_workout)
-                .map((te) => (
+                .map((te, index, ordered) => (
                   <li key={te.id}>
-                    {te.exercise_name}
+                    <span className="template-exercise-name">{te.exercise_name}</span>
                     {!isLocked && (
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() =>
-                          withErrorHandling(async () => {
-                            await removeTemplateExercise(te.id, token);
-                            await refresh();
-                          })
-                        }
-                      >
-                        Remove
-                      </button>
+                      <span className="template-exercise-actions">
+                        <button
+                          type="button"
+                          className="order-button"
+                          aria-label={`Move ${te.exercise_name} up`}
+                          disabled={index === 0}
+                          onClick={() =>
+                            withErrorHandling(async () => {
+                              await reorderTemplateExercise(te.id, index, token);
+                              await refresh();
+                            })
+                          }
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="order-button"
+                          aria-label={`Move ${te.exercise_name} down`}
+                          disabled={index === ordered.length - 1}
+                          onClick={() =>
+                            withErrorHandling(async () => {
+                              await reorderTemplateExercise(te.id, index + 2, token);
+                              await refresh();
+                            })
+                          }
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() =>
+                            withErrorHandling(async () => {
+                              await removeTemplateExercise(te.id, token);
+                              await refresh();
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </span>
                     )}
                   </li>
                 ))}
@@ -231,10 +262,12 @@ function NewMesocycleForm({
   exercises,
   token,
   onCreated,
+  onCancel,
 }: {
   exercises: Exercise[];
   token: string;
   onCreated: (mesocycle: Mesocycle) => void;
+  onCancel: () => void;
 }) {
   const [name, setName] = useState("");
   const [numberOfWeeks, setNumberOfWeeks] = useState(8);
@@ -309,6 +342,10 @@ function NewMesocycleForm({
       <button type="button" disabled={!canSubmit || isSubmitting} onClick={handleSubmit}>
         {isSubmitting ? "Creating…" : "Create draft"}
       </button>
+      {/* Nothing is saved until "Create draft", so cancelling just leaves. */}
+      <button type="button" className="link-button" onClick={onCancel} disabled={isSubmitting}>
+        Cancel
+      </button>
     </div>
   );
 }
@@ -364,7 +401,14 @@ export function MesocycleBuilderPage({
   }
 
   if (mesocycle === null) {
-    return <NewMesocycleForm exercises={exercises} token={token} onCreated={setMesocycle} />;
+    return (
+      <NewMesocycleForm
+        exercises={exercises}
+        token={token}
+        onCreated={setMesocycle}
+        onCancel={onDone}
+      />
+    );
   }
 
   return (

@@ -36,6 +36,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session, selectinload
 
+from app.domain.set_types import is_warmup
 from app.infrastructure.mesocycle_models import (
     ExercisePrescriptionModel,
     MesocycleModel,
@@ -239,7 +240,7 @@ def generate_next_week_prescription(
     performances = {s.set_prescription_id: s for s in pe.sets if s.set_prescription_id}
 
     working_sets = [
-        sp for sp in this_week_prescription.sets if sp.set_type.name != "warmup_set"
+        sp for sp in this_week_prescription.sets if not is_warmup(sp.set_type.name)
     ]
     if not working_sets:
         return None  # a warm-up-only prescription has nothing to progress
