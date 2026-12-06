@@ -423,19 +423,6 @@ button:disabled {
   gap: 16px;
 }
 
-.checkbox-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-}
-
 .muscle-picker {
   display: flex;
   flex-direction: column;
@@ -447,20 +434,10 @@ button:disabled {
   padding: 10px 12px;
 }
 
-.muscle-group-header {
-  margin: 10px 0 2px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text);
-}
-
-.muscle-group-header:first-child {
-  margin-top: 0;
-}
-
-.muscle-picker-row {
+/* Beats the generic `.builder-screen label` column layout. */
+.muscle-picker .muscle-picker-row {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

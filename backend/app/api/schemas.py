@@ -7,7 +7,7 @@ sends/receives over HTTP, and it's allowed to look different from either
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -46,8 +46,6 @@ class ExerciseResponse(BaseModel):
     exercise_type: str
     notes: str
     muscles: list[MuscleContributionResponse]
-    supported_set_types: list[str]
-    supported_tempos: list[str]
 
 
 class MuscleContributionRequest(BaseModel):
@@ -65,8 +63,18 @@ class ExerciseCreateRequest(BaseModel):
     exercise_type: str
     notes: str = ""
     muscles: list[MuscleContributionRequest] = Field(min_length=1)
-    supported_set_types: list[str] = Field(min_length=1)
-    supported_tempos: list[str] = Field(min_length=1)
+
+    @field_validator("muscles")
+    @classmethod
+    def each_muscle_once(
+        cls, muscles: list[MuscleContributionRequest]
+    ) -> list[MuscleContributionRequest]:
+        # Two entries for one muscle would otherwise reach the database's
+        # unique (exercise, muscle) constraint and fail as a 500.
+        names = [m.muscle_name for m in muscles]
+        if len(names) != len(set(names)):
+            raise ValueError("Each muscle can only be listed once.")
+        return muscles
 
 
 class ExerciseEditRequest(ExerciseCreateRequest):

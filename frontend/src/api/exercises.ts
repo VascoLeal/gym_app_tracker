@@ -15,8 +15,6 @@ export interface Exercise {
   exercise_type: string;
   notes: string;
   muscles: MuscleContribution[];
-  supported_set_types: string[];
-  supported_tempos: string[];
 }
 
 export interface MuscleContributionInput {
@@ -32,8 +30,6 @@ export interface ExerciseInput {
   exercise_type: string;
   notes: string;
   muscles: MuscleContributionInput[];
-  supported_set_types: string[];
-  supported_tempos: string[];
 }
 
 export function listExercises(token: string): Promise<Exercise[]> {

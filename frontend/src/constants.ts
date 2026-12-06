@@ -57,44 +57,23 @@ export const MOVEMENT_CATEGORIES = [
 
 export const EXERCISE_TYPES = ["compound", "isolation", "warmup"];
 
-export interface MuscleDefinition {
-  name: string;
-  muscle_group: string;
-}
-
-export const MUSCLES: MuscleDefinition[] = [
-  { name: "Upper Chest", muscle_group: "chest" },
-  { name: "Mid Chest", muscle_group: "chest" },
-  { name: "Lower Chest", muscle_group: "chest" },
-  { name: "Lats", muscle_group: "back" },
-  { name: "Traps", muscle_group: "back" },
-  { name: "Rhomboids", muscle_group: "back" },
-  { name: "Front Delts", muscle_group: "shoulders" },
-  { name: "Lateral Delts", muscle_group: "shoulders" },
-  { name: "Rear Delts", muscle_group: "shoulders" },
-  { name: "Rotator Cuff", muscle_group: "shoulders" },
-  { name: "Biceps Long Head", muscle_group: "biceps" },
-  { name: "Biceps Short Head", muscle_group: "biceps" },
-  { name: "Triceps Long Head", muscle_group: "triceps" },
-  { name: "Triceps Lateral Head", muscle_group: "triceps" },
-  { name: "Triceps Medial Head", muscle_group: "triceps" },
-  { name: "Upper Abs", muscle_group: "core" },
-  { name: "Lower Abs", muscle_group: "core" },
-  { name: "Obliques", muscle_group: "core" },
-  { name: "Glute Max", muscle_group: "glutes" },
-  { name: "Glute Med", muscle_group: "glutes" },
-  { name: "Glute Min", muscle_group: "glutes" },
-  { name: "Rectus Femoris", muscle_group: "quadriceps" },
-  { name: "Vastus Lateralis", muscle_group: "quadriceps" },
-  { name: "Vastus Medialis", muscle_group: "quadriceps" },
-  { name: "Biceps Femoris", muscle_group: "hamstrings" },
-  { name: "Semitendinosus", muscle_group: "hamstrings" },
-  { name: "Semimembranosus", muscle_group: "hamstrings" },
-  { name: "Gastrocnemius", muscle_group: "calves" },
-  { name: "Soleus", muscle_group: "calves" },
-  { name: "Tibialis Anterior", muscle_group: "tibialis" },
-  { name: "Full Body", muscle_group: "full_body" },
-  { name: "Other", muscle_group: "other" },
+// The muscles an exercise can be linked to. These are the top-level rows of
+// the backend's muscle table (app/infrastructure/seed_data.py, COARSE_MUSCLES);
+// finer muscles exist there as children but aren't offered yet.
+export const MUSCLES = [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Biceps",
+  "Triceps",
+  "Core",
+  "Glutes",
+  "Quadriceps",
+  "Hamstrings",
+  "Calves",
+  "Tibialis",
+  "Full Body",
+  "Other",
 ];
 
 // Simplified tiers for the authoring form's muscle-contribution picker —

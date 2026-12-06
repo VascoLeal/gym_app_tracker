@@ -67,7 +67,7 @@ export function HomePage({
   if (mesocycles === null && !error) {
     return (
       <div className="home-screen">
-        <h1>voacs</h1>
+        <h1>Mesocycle Tracker</h1>
         <p>Loading…</p>
       </div>
     );
@@ -78,7 +78,7 @@ export function HomePage({
 
   return (
     <div className="home-screen">
-      <h1>voacs</h1>
+      <h1>Mesocycle Tracker</h1>
       <p className="home-subtitle">{athlete?.email}</p>
 
       {error && <p className="auth-error">{error}</p>}

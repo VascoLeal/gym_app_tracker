@@ -1,10 +1,14 @@
 import { MUSCLES, MUSCLE_CONTRIBUTION_TIERS } from "../constants";
 import type { MuscleContributionInput } from "../api/exercises";
 
-// One row per muscle in the taxonomy, grouped under its muscle_group
-// heading (the array is already contiguous by group — see constants.ts).
-// A muscle not worked by this exercise just stays at "—"; a numeric
-// contribution only gets recorded once a tier is picked.
+function isTierValue(value: number): boolean {
+  return MUSCLE_CONTRIBUTION_TIERS.some((tier) => tier.value === value);
+}
+
+// One row per muscle. A muscle this exercise doesn't train stays at "—";
+// picking a tier records its numeric contribution. A value that isn't one of
+// the tiers (0.4, say, from the 2026-12 muscle merge) is shown as its own
+// option, so saving the form keeps it instead of silently clearing it.
 export function MuscleContributionPicker({
   selections,
   onChange,
@@ -14,43 +18,38 @@ export function MuscleContributionPicker({
 }) {
   const contributionByName = new Map(selections.map((s) => [s.muscle_name, s.contribution]));
 
-  function setTier(muscleName: string, tierValue: number | null) {
+  function setContribution(muscleName: string, value: number | null) {
     const next = selections.filter((s) => s.muscle_name !== muscleName);
-    if (tierValue !== null) {
-      next.push({ muscle_name: muscleName, contribution: tierValue });
+    if (value !== null) {
+      next.push({ muscle_name: muscleName, contribution: value });
     }
     onChange(next);
   }
 
-  let lastGroup = "";
   return (
     <div className="muscle-picker">
       {MUSCLES.map((muscle) => {
-        const showGroupHeader = muscle.muscle_group !== lastGroup;
-        lastGroup = muscle.muscle_group;
-        const currentValue = contributionByName.get(muscle.name) ?? "";
+        const current = contributionByName.get(muscle);
         return (
-          <div key={muscle.name}>
-            {showGroupHeader && (
-              <h4 className="muscle-group-header">{muscle.muscle_group.replace(/_/g, " ")}</h4>
-            )}
-            <div className="muscle-picker-row">
-              <span>{muscle.name}</span>
-              <select
-                value={currentValue}
-                onChange={(e) =>
-                  setTier(muscle.name, e.target.value === "" ? null : Number(e.target.value))
-                }
-              >
-                <option value="">—</option>
-                {MUSCLE_CONTRIBUTION_TIERS.map((tier) => (
-                  <option key={tier.label} value={tier.value}>
-                    {tier.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <label key={muscle} className="muscle-picker-row">
+            <span>{muscle}</span>
+            <select
+              value={current ?? ""}
+              onChange={(e) =>
+                setContribution(muscle, e.target.value === "" ? null : Number(e.target.value))
+              }
+            >
+              <option value="">—</option>
+              {MUSCLE_CONTRIBUTION_TIERS.map((tier) => (
+                <option key={tier.label} value={tier.value}>
+                  {tier.label}
+                </option>
+              ))}
+              {current !== undefined && !isTierValue(current) && (
+                <option value={current}>Custom ({current})</option>
+              )}
+            </select>
+          </label>
         );
       })}
     </div>

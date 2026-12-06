@@ -28,7 +28,7 @@ export function LoginPage({ onSwitchToRegister }: { onSwitchToRegister: () => vo
 
   return (
     <div className="auth-screen">
-      <h1>voacs</h1>
+      <h1>Mesocycle Tracker</h1>
       <form onSubmit={handleSubmit} className="auth-form">
         <label>
           Email
