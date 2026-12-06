@@ -6,7 +6,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
-from app.infrastructure.seed_data import seed
+from app.infrastructure.exercise_models import MuscleModel
+from app.infrastructure.seed_data import COARSE_MUSCLES, GRANULAR_MUSCLES, seed
 
 
 @pytest.fixture()
@@ -31,7 +32,9 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    yield TestClient(app)
+    test_client = TestClient(app)
+    test_client.session_factory = TestingSessionLocal
+    yield test_client
     app.dependency_overrides.clear()
 
 
@@ -56,26 +59,39 @@ def test_incline_bench_shows_contribution_weighting(client):
     assert "rep_range_min" not in body
 
     contributions = {m["muscle_name"]: m["contribution"] for m in body["muscles"]}
-    assert contributions["Upper Chest"] == 1.0
-    assert contributions["Mid Chest"] == 0.4
+    assert contributions == {"Chest": 1.0, "Shoulders": 0.5, "Triceps": 0.3}
 
 
-def test_warmup_exercise_type_and_rotator_cuff_muscle(client):
+def test_warmup_exercise_type_links_to_a_coarse_muscle(client):
     all_exercises = client.get("/exercises").json()
     rotation = next(e for e in all_exercises if e["name"] == "Band External Rotation")
 
     assert rotation["exercise_type"] == "warmup"
-    muscle_names = {m["muscle_name"] for m in rotation["muscles"]}
-    assert "Rotator Cuff" in muscle_names
+    assert [m["muscle_name"] for m in rotation["muscles"]] == ["Shoulders"]
 
 
-def test_bench_press_still_supports_warmup_sets_despite_no_warmup_flag(client):
-    # This is the other half of is_warmup_suitable's old job: doing warmup
-    # SETS of an exercise is expressed via supported_set_types, not a flag.
-    all_exercises = client.get("/exercises").json()
-    bench = next(e for e in all_exercises if e["name"] == "Barbell Bench Press")
-    assert "warmup_set" in bench["supported_set_types"]
-    assert bench["exercise_type"] == "compound"  # not "warmup" — different question
+def test_exercises_no_longer_carry_set_types_tempos_or_rep_ranges(client):
+    # D11: all three belong to the set prescription, never the exercise.
+    bench = next(e for e in client.get("/exercises").json() if e["name"] == "Barbell Bench Press")
+    for field in ("supported_set_types", "supported_tempos", "rep_range_min", "rep_range_max"):
+        assert field not in bench
+
+
+def test_seed_builds_coarse_muscles_with_finer_ones_as_children_and_is_repeatable(client):
+    db = client.session_factory()
+    try:
+        seed(db)  # a second run must change nothing
+        muscles = {m.name: m for m in db.query(MuscleModel).all()}
+        assert len(muscles) == len(COARSE_MUSCLES) + len(GRANULAR_MUSCLES)
+
+        for name, _ in COARSE_MUSCLES:
+            assert muscles[name].parent_muscle_id is None
+        for name, group in GRANULAR_MUSCLES:
+            parent = db.get(MuscleModel, muscles[name].parent_muscle_id)
+            assert parent.parent_muscle_id is None
+            assert parent.muscle_group == group
+    finally:
+        db.close()
 
 
 def test_get_nonexistent_exercise_returns_404(client):
@@ -106,11 +122,9 @@ def _new_exercise_body(**overrides):
         "exercise_type": "isolation",
         "notes": "",
         "muscles": [
-            {"muscle_name": "Rear Delts", "contribution": 1.0},
-            {"muscle_name": "Traps", "contribution": 0.3},
+            {"muscle_name": "Shoulders", "contribution": 1.0},
+            {"muscle_name": "Back", "contribution": 0.3},
         ],
-        "supported_set_types": ["straight_set", "warmup_set"],
-        "supported_tempos": ["normal", "slow"],
     }
     body.update(overrides)
     return body
@@ -121,16 +135,42 @@ def test_create_exercise_requires_auth(client):
     assert response.status_code == 401
 
 
-def test_create_exercise_persists_muscles_set_types_and_tempos(authed_client):
+def test_create_exercise_persists_muscles(authed_client):
     response = authed_client.post("/exercises", json=_new_exercise_body())
     assert response.status_code == 201
     body = response.json()
 
     fetched = authed_client.get(f"/exercises/{body['id']}").json()
     contributions = {m["muscle_name"]: m["contribution"] for m in fetched["muscles"]}
-    assert contributions == {"Rear Delts": 1.0, "Traps": 0.3}
-    assert set(fetched["supported_set_types"]) == {"straight_set", "warmup_set"}
-    assert set(fetched["supported_tempos"]) == {"normal", "slow"}
+    assert contributions == {"Shoulders": 1.0, "Back": 0.3}
+
+
+def test_create_exercise_ignores_the_old_set_type_and_tempo_fields(authed_client):
+    # An app version cached from before this change may still send them.
+    body = _new_exercise_body(
+        supported_set_types=["straight_set"], supported_tempos=["normal"]
+    )
+    response = authed_client.post("/exercises", json=body)
+    assert response.status_code == 201
+    assert "supported_set_types" not in response.json()
+
+
+def test_create_exercise_rejects_a_finer_muscle_that_is_not_offered_yet(authed_client):
+    body = _new_exercise_body(muscles=[{"muscle_name": "Upper Chest", "contribution": 1.0}])
+    response = authed_client.post("/exercises", json=body)
+    assert response.status_code == 422
+    assert "Upper Chest" in response.json()["detail"]
+
+
+def test_create_exercise_rejects_the_same_muscle_twice(authed_client):
+    body = _new_exercise_body(
+        muscles=[
+            {"muscle_name": "Chest", "contribution": 1.0},
+            {"muscle_name": "Chest", "contribution": 0.5},
+        ]
+    )
+    response = authed_client.post("/exercises", json=body)
+    assert response.status_code == 422
 
 
 def test_create_exercise_rejects_duplicate_name(authed_client):
@@ -154,13 +194,13 @@ def test_edit_exercise_replaces_muscles_and_renames(authed_client):
         f"/exercises/{created['id']}",
         json=_new_exercise_body(
             name="Cable Face Pull (renamed)",
-            muscles=[{"muscle_name": "Lateral Delts", "contribution": 0.6}],
+            muscles=[{"muscle_name": "Triceps", "contribution": 0.6}],
         ),
     )
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "Cable Face Pull (renamed)"
-    assert [m["muscle_name"] for m in body["muscles"]] == ["Lateral Delts"]
+    assert [m["muscle_name"] for m in body["muscles"]] == ["Triceps"]
 
 
 def test_edit_nonexistent_exercise_returns_404(authed_client):

@@ -445,7 +445,7 @@ export function MesocycleBuilderPage({
           onChanged={setMesocycle}
         />
       ) : (
-        <PrescriptionsSection mesocycle={mesocycle} exercises={exercises} token={token} />
+        <PrescriptionsSection mesocycle={mesocycle} token={token} />
       )}
 
       {mesocycle.status === "draft" && (

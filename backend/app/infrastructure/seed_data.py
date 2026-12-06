@@ -5,15 +5,13 @@ before inserting.
 Still a SMALL, illustrative set of exercises to prove the schema works,
 not the real exercise library content.
 
-Muscle taxonomy: muscle_group is one consistent, curated set of real
-muscle groups (chest/back/shoulders/biceps/triceps/core/glutes/
-quadriceps/hamstrings/calves/tibialis), plus full_body/other as
-catch-alls for exercises that don't isolate anything specific. Every
-group gets comparable internal granularity via the `name` column — no
-group is left as a single flat entry while others get split into parts.
-Tibialis is the one deliberate exception: it only gets one named part
-(Tibialis Anterior) because that's genuinely the only commonly-trained
-part, not because I forgot to split it.
+Muscles are coarse (decided 2026-11-06, D10): exercises link to one
+top-level muscle per muscle group (Chest, Back, ...), plus Full Body and
+Other as catch-alls. The finer muscles each group used to be split into
+are kept as child rows of their group's top-level muscle, so finer
+contribution-weighting can come back later as data rather than a schema
+change. Migration 7c4e2b9d1f30 builds the same shape on an existing
+database; this file builds it on an empty one.
 """
 
 from sqlalchemy.orm import Session
@@ -22,8 +20,6 @@ from app.infrastructure.exercise_models import (
     EquipmentModel,
     ExerciseModel,
     ExerciseMuscleModel,
-    ExerciseSetTypeModel,
-    ExerciseTempoModel,
     ExerciseTypeModel,
     MovementCategoryModel,
     MuscleModel,
@@ -32,7 +28,18 @@ from app.infrastructure.exercise_models import (
 )
 from app.infrastructure.mesocycle_models import DeloadStrategyModel
 
-MUSCLES = [
+# (name, muscle_group) of each top-level muscle an exercise can link to.
+COARSE_MUSCLES = [
+    ("Chest", "chest"), ("Back", "back"), ("Shoulders", "shoulders"),
+    ("Biceps", "biceps"), ("Triceps", "triceps"), ("Core", "core"),
+    ("Glutes", "glutes"), ("Quadriceps", "quadriceps"),
+    ("Hamstrings", "hamstrings"), ("Calves", "calves"), ("Tibialis", "tibialis"),
+    ("Full Body", "full_body"), ("Other", "other"),
+]
+
+# (name, muscle_group) of finer muscles, each a child of its group's
+# top-level muscle. Not offered for linking yet.
+GRANULAR_MUSCLES = [
     ("Upper Chest", "chest"), ("Mid Chest", "chest"), ("Lower Chest", "chest"),
     ("Lats", "back"), ("Traps", "back"), ("Rhomboids", "back"),
     ("Front Delts", "shoulders"), ("Lateral Delts", "shoulders"),
@@ -48,8 +55,6 @@ MUSCLES = [
     ("Semimembranosus", "hamstrings"),
     ("Gastrocnemius", "calves"), ("Soleus", "calves"),
     ("Tibialis Anterior", "tibialis"),
-    ("Full Body", "full_body"),
-    ("Other", "other"),
 ]
 
 EQUIPMENT = [
@@ -74,52 +79,41 @@ EXERCISE_TYPES = ["compound", "isolation", "warmup"]
 
 DELOAD_STRATEGIES = ["rest", "reduced_load", "none"]
 
-# (name, equipment, movement_category, exercise_type,
-#  [(muscle, contribution), ...], [set_type, ...], [tempo, ...])
+# (name, equipment, movement_category, exercise_type, [(muscle, contribution), ...])
+# Contributions are the highest of the old granular values in each group,
+# matching what migration 7c4e2b9d1f30 produces from the earlier seed.
 EXERCISES = [
     (
         "Barbell Bench Press", "Barbell", "horizontal_push", "compound",
-        [("Mid Chest", 1.0), ("Front Delts", 0.4),
-         ("Triceps Lateral Head", 0.4), ("Triceps Medial Head", 0.3)],
-        ["straight_set", "warmup_set", "drop_set"], ["normal", "paused"],
+        [("Chest", 1.0), ("Shoulders", 0.4), ("Triceps", 0.4)],
     ),
     (
         "Incline Barbell Bench Press", "Barbell", "horizontal_push", "compound",
-        [("Upper Chest", 1.0), ("Mid Chest", 0.4),
-         ("Front Delts", 0.5), ("Triceps Lateral Head", 0.3)],
-        ["straight_set", "warmup_set", "drop_set"], ["normal", "paused"],
+        [("Chest", 1.0), ("Shoulders", 0.5), ("Triceps", 0.3)],
     ),
     (
         "Barbell Back Squat", "Barbell", "squat_knee_dominant", "compound",
-        [("Rectus Femoris", 1.0), ("Vastus Lateralis", 0.9),
-         ("Glute Max", 0.5), ("Biceps Femoris", 0.3)],
-        ["straight_set", "warmup_set"], ["normal", "paused"],
+        [("Quadriceps", 1.0), ("Glutes", 0.5), ("Hamstrings", 0.3)],
     ),
     (
         "Lat Pulldown", "Cable Machine", "vertical_pull", "compound",
-        [("Lats", 1.0), ("Biceps Long Head", 0.4), ("Biceps Short Head", 0.4)],
-        ["straight_set", "warmup_set", "drop_set", "myo_rep_set"], ["normal", "slow"],
+        [("Back", 1.0), ("Biceps", 0.4)],
     ),
     (
         "Dumbbell Bicep Curl", "Dumbbell", "other", "isolation",
-        [("Biceps Short Head", 1.0), ("Biceps Long Head", 0.7)],
-        ["straight_set", "drop_set", "myo_rep_set"], ["normal", "slow", "paused"],
+        [("Biceps", 1.0)],
     ),
     (
         "Cable Lateral Raise", "Cable Machine", "other", "isolation",
-        [("Lateral Delts", 1.0)],
-        ["straight_set", "myo_rep_set"], ["normal", "slow"],
+        [("Shoulders", 1.0)],
     ),
     (
         "Cable Triceps Overhead Extension", "Cable Machine", "other", "isolation",
-        [("Triceps Long Head", 1.0), ("Triceps Lateral Head", 0.4),
-         ("Triceps Medial Head", 0.4)],
-        ["straight_set", "drop_set", "myo_rep_set"], ["normal", "slow"],
+        [("Triceps", 1.0)],
     ),
     (
         "Band External Rotation", "Band", "other", "warmup",
-        [("Rotator Cuff", 1.0)],
-        ["straight_set"], ["normal", "slow"],
+        [("Shoulders", 1.0)],
     ),
 ]
 
@@ -134,10 +128,29 @@ def _ensure_named_rows(db: Session, model, names: list[str]) -> None:
     db.add_all(model(name=n) for n in names if n not in existing)
 
 
-def seed(db: Session) -> None:
-    if db.query(MuscleModel).count() == 0:
-        db.add_all(MuscleModel(name=n, muscle_group=g) for n, g in MUSCLES)
+def _ensure_muscles(db: Session) -> None:
+    """Inserts missing muscles by name, and makes sure every finer muscle
+    points at its group's top-level muscle."""
+    existing = {m.name: m for m in db.query(MuscleModel).all()}
+    for name, group in COARSE_MUSCLES:
+        if name not in existing:
+            existing[name] = MuscleModel(name=name, muscle_group=group)
+            db.add(existing[name])
+    db.flush()
 
+    coarse_id_by_group = {group: existing[name].id for name, group in COARSE_MUSCLES}
+    for name, group in GRANULAR_MUSCLES:
+        muscle = existing.get(name)
+        if muscle is None:
+            db.add(MuscleModel(
+                name=name, muscle_group=group, parent_muscle_id=coarse_id_by_group[group]
+            ))
+        elif muscle.parent_muscle_id is None:
+            muscle.parent_muscle_id = coarse_id_by_group[group]
+
+
+def seed(db: Session) -> None:
+    _ensure_muscles(db)
     _ensure_named_rows(db, EquipmentModel, EQUIPMENT)
     _ensure_named_rows(db, SetTypeModel, SET_TYPES)
     _ensure_named_rows(db, TempoModel, TEMPOS)
@@ -152,15 +165,10 @@ def seed(db: Session) -> None:
 
     muscles_by_name = {m.name: m for m in db.query(MuscleModel).all()}
     equipment_by_name = {e.name: e for e in db.query(EquipmentModel).all()}
-    set_types_by_name = {s.name: s for s in db.query(SetTypeModel).all()}
-    tempos_by_name = {t.name: t for t in db.query(TempoModel).all()}
     categories_by_name = {c.name: c for c in db.query(MovementCategoryModel).all()}
     types_by_name = {t.name: t for t in db.query(ExerciseTypeModel).all()}
 
-    for (
-        name, equipment_name, category_name, type_name,
-        muscle_contributions, set_type_names, tempo_names,
-    ) in EXERCISES:
+    for name, equipment_name, category_name, type_name, muscle_contributions in EXERCISES:
         exercise = ExerciseModel(
             name=name,
             equipment_id=equipment_by_name[equipment_name].id,
@@ -175,18 +183,6 @@ def seed(db: Session) -> None:
                 exercise_id=exercise.id,
                 muscle_id=muscles_by_name[muscle_name].id,
                 contribution=contribution,
-            ))
-
-        for set_type_name in set_type_names:
-            db.add(ExerciseSetTypeModel(
-                exercise_id=exercise.id,
-                set_type_id=set_types_by_name[set_type_name].id,
-            ))
-
-        for tempo_name in tempo_names:
-            db.add(ExerciseTempoModel(
-                exercise_id=exercise.id,
-                tempo_id=tempos_by_name[tempo_name].id,
             ))
 
     db.commit()

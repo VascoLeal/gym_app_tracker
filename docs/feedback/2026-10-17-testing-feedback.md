@@ -45,7 +45,7 @@ Original point numbers from the author's raw list are given as (#n).
 
 ### A. Bugs
 
-**A1. Workout page prefills the wrong weight for sets 2+ (#14).** ☐
+**A1. Workout page prefills the wrong weight for sets 2+ (#14).** ☑
 
 - **Observed:** An exercise was prescribed 3 sets: 20 kg × 10, 40 kg × 6, 50 kg × 4. On the workout page, set 1 prefilled correctly. Sets 2 and 3 prefilled with the previous set's weight instead of their own prescribed weight.
 - **Expected:** Each set prefills with its own prescribed target weight, RPE, and max Reps.
@@ -58,7 +58,7 @@ Original point numbers from the author's raw list are given as (#n).
 - **Suspected cause:** Per the brief, the engine skips generation when a prescription already exists for that slot and week. Manually filling every week therefore disabled the engine. **Confirm this in code before relying on it.**
 - **Resolution:** The redesign in section F supersedes this. Confirm the root cause first anyway, so the redesign doesn't inherit the same flaw.
 
-**A3. Exercise form exposes set types, tempos and rep range (#2, #3).** ☐
+**A3. Exercise form exposes set types, tempos and rep range (#2, #3).** ◐
 
 - **Observed:** Creating an exercise shows every set type and tempo as selectable, and shows a target rep range.
 - **Expected:** None of these belong to the Exercise (D11). The brief already says rep range was removed from Exercise, so if it still appears anywhere, that is implementation drift. Locate it.
@@ -66,7 +66,7 @@ Original point numbers from the author's raw list are given as (#n).
 
 ### B. Exercise library simplification
 
-**B1. Coarse muscles and a leaner Exercise (#1, #2, #3).** ☐
+**B1. Coarse muscles and a leaner Exercise (#1, #2, #3).** ◐
 
 - Use the existing `muscle_group` taxonomy as the coarse muscle list: chest, back, shoulders, biceps, triceps, core, glutes, quadriceps, hamstrings, calves, tibialis, plus the full_body and other catch-alls.
 - Keep the numeric contribution weights. Add a nullable `parent_muscle_id` to the muscle table.
@@ -77,7 +77,7 @@ Original point numbers from the author's raw list are given as (#n).
 
 ### C. Mesocycle creation and planning
 
-**C1. Creation flow (#4, #7).** ☐
+**C1. Creation flow (#4, #7).** ◐
 
 - **Step 1 form** asks for three things only:
   - name;
@@ -89,7 +89,7 @@ Original point numbers from the author's raw list are given as (#n).
 - **Create** saves the draft and lands directly on the **Training days** tab.
 - Every builder tab has a clear way back Home. The draft persists.
 
-**C2. Reorder exercises within a training day (#8).** ☐
+**C2. Reorder exercises within a training day (#8).** ☑
 
 - The backend endpoint `PATCH .../order` already exists, so this is a UI task. Existing lock rules apply: after the mesocycle has started, this mesocyle is pinned at the top and reordering it is not allowed.
 - _Proposed:_ use up/down buttons rather than drag-and-drop. They are simpler to build and more reliable with sweaty thumbs. See Q6.
@@ -139,7 +139,7 @@ Original point numbers from the author's raw list are given as (#n).
 
 ### E. Workout page
 
-**E1. Show the plan, and improve the layout (#12, #13, #15).** ☐
+**E1. Show the plan, and improve the layout (#12, #13, #15).** ◐
 
 - Each exercise is shown as a card listing every prescribed set in order. Each row shows:
   - set number;
@@ -280,8 +280,8 @@ _Approved by the author, 2026-11-06. One milestone per session, each independent
 | Status | # | Milestone | Contents |
 |---|---|---|---|
 | ☑ | M0 | Reach it on a phone | Hosting and HTTPS; CORS from an environment variable; basic PWA manifest; a separate production database, seeded and empty, so test data stays in dev; registration limited to named emails; a sleeping server no longer logs anyone out. Live since 2026-11-13; installed and working on both phones and a PC on 2026-11-23. See [`deployment.md`](../deployment.md). |
-| ◐ | M1 | Trustworthy workout page | Code done on `feature/m1-workout-page` (2026-11-23); the author's phone check remains. A1 with a regression test; E1 without reasons; no RPE on warm-ups; log each set against its own `set_prescription_id`; reject sets logged on a session that isn't in progress; C1 Cancel; C2 buttons on drafts. |
-| ☐ | M2 | Exercise library | A3 and B1: coarse muscles, `parent_muscle_id`, remove supported set types and tempos, update the seed data; explicit edit to `constitution.md` §3. |
+| ☑ | M1 | Trustworthy workout page | Verified on the author's phone after merging (2026-11-23). A1 with a regression test; E1 without reasons; no RPE on warm-ups; log each set against its own `set_prescription_id`; reject sets logged on a session that isn't in progress; C1 Cancel; C2 buttons on drafts. |
+| ◐ | M2 | Exercise library | Code done on `feature/m2-exercise-library` (2026-12-06); the author's phone check remains. A3 and B1: coarse muscles, `parent_muscle_id`, remove supported set types and tempos, update the seed data; explicit edit to `constitution.md` §3. Also: the app is called "Mesocycle Tracker" everywhere visible. |
 | ☐ | M3 | Lifecycle and navigation | Rest of C1, including creating with no days and moving to the draft's URL so a refresh keeps it; rename to `final_week_strategy` and `normal`; D-1; read-only D-2 with a new sessions endpoint; D-3 Stop and Delete, which also close any open session; D-4; start guards (Q3). Lock fixes: lock per slot + week once that session is completed, and apply the shape-edit decision. |
 | ☐ | M4a | Engine design pass | Rule table and test-case list only, for the author's sign-off. No engine code. |
 | ☐ | M4b | Engine | A2; F1–F4; G1, including `strength_test` in the Final week options; per-set logic; `source` and `reason` columns; hold on partial sessions; dumbbell steps that land on every loadable weight; run the engine in the same transaction as session completion. Regenerate prescriptions by updating rows in place, so IDs stay stable for offline logs. |

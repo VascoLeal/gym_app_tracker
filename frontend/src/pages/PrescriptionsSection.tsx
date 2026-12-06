@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
-import type { Exercise } from "../api/exercises";
 import {
   addPrescription,
   addSet,
@@ -65,14 +64,11 @@ function summarize(prescription: ExercisePrescription | undefined): string {
 
 export function PrescriptionsSection({
   mesocycle,
-  exercises,
   token,
 }: {
   mesocycle: Mesocycle;
-  exercises: Exercise[];
   token: string;
 }) {
-  const exercisesById = new Map(exercises.map((e) => [e.id, e]));
   const slots: Slot[] = mesocycle.workout_templates.flatMap((template) =>
     template.exercises.map((te) => ({
       templateExerciseId: te.id,
@@ -213,7 +209,6 @@ export function PrescriptionsSection({
     <div className="prescriptions-section">
       {error && <p className="auth-error">{error}</p>}
       {slots.map((slot) => {
-        const exercise = exercisesById.get(slot.exerciseId);
         const week1 = prescriptionFor(firstWeek.id, slot.templateExerciseId);
         const canCopy = !!week1 && week1.sets.length > 0 && weeks.length > 1;
         return (
@@ -249,12 +244,7 @@ export function PrescriptionsSection({
                       </td>
                       {isExpanded ? (
                         <td>
-                          <SetsEditor
-                            sets={localSets}
-                            onChange={setLocalSets}
-                            allowedSetTypes={exercise?.supported_set_types}
-                            allowedTempos={exercise?.supported_tempos}
-                          />
+                          <SetsEditor sets={localSets} onChange={setLocalSets} />
                           <button type="button" onClick={handleSave} disabled={isSaving}>
                             {isSaving ? "Saving…" : "Save"}
                           </button>

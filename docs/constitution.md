@@ -1,6 +1,6 @@
 # Project Constitution
 
-*Last updated: 2026-09-15 (Recommendation engine example corrected — RIR to RPE, and the illustrative function name to the one actually implemented, `decide_progression`; see project-brief.md decisions log). This document rarely changes — it captures durable vision and principles, not current scope or tech decisions. Scope, constraints, and decisions live in `project-brief.md`.*
+*Last updated: 2026-12-06 (muscle principle changed from "granular" to "coarse now, finer muscles addable as data"; see project-brief.md decisions log). This document rarely changes — it captures durable vision and principles, not current scope or tech decisions. Scope, constraints, and decisions live in `project-brief.md`.*
 
 ## 1. What This Is
 
@@ -36,7 +36,7 @@ These are different concepts with different lifecycles and must not be collapsed
 
 **Data model must not assume the obvious**
 - Set types are heterogeneous (a drop set has multiple load/rep segments; a myo-rep set has an activation set + mini-sets). New set types must be addable without a redesign.
-- Muscles are granular (e.g. upper chest ≠ chest, rear delts ≠ lateral delts) to support future contribution-weighting.
+- Muscles start coarse (chest, back, shoulders, …), each with a numeric contribution weight per exercise. Finer muscles (upper chest, rear delts, …) must stay addable later as child rows of a coarse muscle, without a schema change, so per-muscle contribution-weighting can be refined when it's actually needed.
 - Training structure (frequency, split, rep ranges, RIR targets) is athlete-specific and configurable — never hardcoded to one person's program.
 
 **Multi-user from the data model up**

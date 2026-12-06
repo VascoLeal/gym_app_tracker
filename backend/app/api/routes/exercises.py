@@ -38,8 +38,6 @@ def _to_input(body: ExerciseCreateRequest) -> ExerciseInput:
             MuscleContributionInput(muscle_name=m.muscle_name, contribution=m.contribution)
             for m in body.muscles
         ],
-        supported_set_types=body.supported_set_types,
-        supported_tempos=body.supported_tempos,
     )
 
 
@@ -58,8 +56,6 @@ def _to_response(exercise: Exercise) -> ExerciseResponse:
             )
             for m in exercise.muscles
         ],
-        supported_set_types=exercise.supported_set_types,
-        supported_tempos=exercise.supported_tempos,
     )
 
 

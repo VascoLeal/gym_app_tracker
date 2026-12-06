@@ -9,7 +9,7 @@ import {
   type ExerciseInput,
 } from "../api/exercises";
 import { MuscleContributionPicker } from "../components/MuscleContributionPicker";
-import { EQUIPMENT, EXERCISE_TYPES, MOVEMENT_CATEGORIES, SET_TYPES, TEMPOS } from "../constants";
+import { EQUIPMENT, EXERCISE_TYPES, MOVEMENT_CATEGORIES } from "../constants";
 
 function exerciseToInput(exercise: Exercise): ExerciseInput {
   return {
@@ -23,8 +23,6 @@ function exerciseToInput(exercise: Exercise): ExerciseInput {
       muscle_name: m.muscle_name,
       contribution: m.contribution,
     })),
-    supported_set_types: exercise.supported_set_types,
-    supported_tempos: exercise.supported_tempos,
   };
 }
 
@@ -48,17 +46,10 @@ function ExerciseForm({
   const [exerciseType, setExerciseType] = useState(initial?.exercise_type ?? EXERCISE_TYPES[0]);
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [muscles, setMuscles] = useState<ExerciseInput["muscles"]>(initial?.muscles ?? []);
-  const [setTypes, setSetTypes] = useState<string[]>(initial?.supported_set_types ?? []);
-  const [tempos, setTempos] = useState<string[]>(initial?.supported_tempos ?? []);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const canSubmit =
-    name.trim() !== "" && muscles.length > 0 && setTypes.length > 0 && tempos.length > 0;
-
-  function toggle(list: string[], setList: (v: string[]) => void, value: string) {
-    setList(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  }
+  const canSubmit = name.trim() !== "" && muscles.length > 0;
 
   async function handleSubmit() {
     if (!canSubmit) return;
@@ -73,8 +64,6 @@ function ExerciseForm({
         exercise_type: exerciseType,
         notes,
         muscles,
-        supported_set_types: setTypes,
-        supported_tempos: tempos,
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
@@ -131,34 +120,9 @@ function ExerciseForm({
 
       <p>Muscles worked</p>
       <MuscleContributionPicker selections={muscles} onChange={setMuscles} />
-
-      <p>Supported set types</p>
-      <div className="checkbox-list">
-        {SET_TYPES.map((t) => (
-          <label key={t} className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={setTypes.includes(t)}
-              onChange={() => toggle(setTypes, setSetTypes, t)}
-            />
-            {t.replace(/_/g, " ")}
-          </label>
-        ))}
-      </div>
-
-      <p>Supported tempos</p>
-      <div className="checkbox-list">
-        {TEMPOS.map((t) => (
-          <label key={t} className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={tempos.includes(t)}
-              onChange={() => toggle(tempos, setTempos, t)}
-            />
-            {t}
-          </label>
-        ))}
-      </div>
+      <p className="exercise-picker-meta">
+        Set type, tempo and rep range are chosen when you plan a mesocycle, not here.
+      </p>
 
       <button type="button" disabled={!canSubmit || isSubmitting} onClick={handleSubmit}>
         {isSubmitting ? "Saving…" : submitLabel}
@@ -253,7 +217,13 @@ export function ExerciseLibraryPage({ onDone }: { onDone: () => void }) {
             {exercise.equipment_name} · {exercise.exercise_type} ·{" "}
             {exercise.movement_category.replace(/_/g, " ")}
           </p>
-          <p>{exercise.muscles.map((m) => m.muscle_name).join(", ")}</p>
+          <p>
+            {exercise.muscles
+              .slice()
+              .sort((a, b) => b.contribution - a.contribution)
+              .map((m) => m.muscle_name)
+              .join(", ")}
+          </p>
           <button type="button" className="link-button" onClick={() => setMode(exercise.id)}>
             Edit
           </button>

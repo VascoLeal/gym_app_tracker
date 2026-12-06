@@ -60,6 +60,18 @@ If one differs, update the variable that holds it:
 - **The frontend's address differs:** on `voacs-api`, under **Environment**, set `CORS_ALLOWED_ORIGINS` to the real frontend address and save.
 - **The backend's address differs:** on `voacs`, under **Environment**, set `VITE_API_BASE_URL` to the real backend address and save. This value is built into the app, so also run **Manual Deploy → Deploy latest commit**.
 
+## Merging a change that migrates the database
+
+Merging to `main` runs any new migration against your real data straight away. When a milestone's notes say it includes a migration, take a snapshot first:
+
+1. In [Neon](https://console.neon.tech), open `voacs-prod` → **Branches** → **New branch**.
+2. Create it from the default branch, named after the milestone (e.g. `before-m2`). A branch is an instant copy of the data at that moment; it costs nothing to make.
+3. Merge the pull request and let both services finish deploying.
+
+If the migration damaged something, tell Claude before changing anything else. The snapshot can be restored onto the default branch from its page in Neon. Once the milestone is verified, delete the snapshot branch, since the free plan limits how many you can keep.
+
+While the two services redeploy, which takes a few minutes, one may briefly run a newer version than the other. Avoid editing exercises or mesocycles until both show as live.
+
 ## Adding or removing users
 
 `REGISTRATION_ALLOWED_EMAILS` only controls who can **create** an account. To let someone else in, add their email to the list on `voacs-api` (comma-separated, no spaces needed) and save; Render restarts the backend with the new list. They then register normally.
@@ -68,7 +80,7 @@ Taking an email off the list doesn't stop an account that already exists from lo
 
 ## Renaming the app later
 
-The display name ("voacs" on the home-screen icon and the browser tab) is two lines of code: `name`/`short_name` in `frontend/public/manifest.webmanifest`, and `<title>` in `frontend/index.html`.
+The display name ("Mesocycle Tracker") is plain text in a few files: `name`/`short_name` in `frontend/public/manifest.webmanifest` (home-screen icon), `<title>` and `apple-mobile-web-app-title` in `frontend/index.html` (browser tab, iPhone icon), and the `<h1>` on the Login, Register and Home pages. Installed apps pick up a new name only after being removed and installed again.
 
 The **address** can't be renamed: Render fixes the `.onrender.com` address when a service is created, and renaming a service doesn't change it. If you want a new address, you have two options:
 

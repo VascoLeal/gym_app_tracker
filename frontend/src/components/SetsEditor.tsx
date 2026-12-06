@@ -1,4 +1,4 @@
-import { SET_TYPES, TEMPOS } from "../constants";
+import { SET_TYPE_LABELS, SET_TYPES, TEMPOS } from "../constants";
 
 // A working copy of one set row. `id` is present only if this row already
 // exists as a persisted SetPrescription — its absence is how the parent
@@ -24,19 +24,15 @@ export function newEditableSet(): EditableSet {
 
 // Purely local editing — the parent owns persistence (it knows which rows
 // are new vs. changed vs. removed, which this component doesn't track).
+// Every set type and tempo is offered for every exercise: they describe how
+// a set is prescribed, not a property of the exercise.
 export function SetsEditor({
   sets,
   onChange,
-  allowedSetTypes,
-  allowedTempos,
 }: {
   sets: EditableSet[];
   onChange: (sets: EditableSet[]) => void;
-  allowedSetTypes?: string[];
-  allowedTempos?: string[];
 }) {
-  const setTypeOptions = allowedSetTypes?.length ? allowedSetTypes : SET_TYPES;
-  const tempoOptions = allowedTempos?.length ? allowedTempos : TEMPOS;
 
   function update(index: number, patch: Partial<EditableSet>) {
     onChange(sets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
@@ -54,14 +50,14 @@ export function SetsEditor({
             value={set.set_type}
             onChange={(e) => update(index, { set_type: e.target.value })}
           >
-            {setTypeOptions.map((t) => (
+            {SET_TYPES.map((t) => (
               <option key={t} value={t}>
-                {t.replace("_", " ")}
+                {SET_TYPE_LABELS[t] ?? t}
               </option>
             ))}
           </select>
           <select value={set.tempo} onChange={(e) => update(index, { tempo: e.target.value })}>
-            {tempoOptions.map((t) => (
+            {TEMPOS.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>

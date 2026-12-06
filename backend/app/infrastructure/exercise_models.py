@@ -15,14 +15,21 @@ from app.infrastructure.database import Base
 
 
 class MuscleModel(Base):
+    """Exercises link to top-level muscles (parent_muscle_id is NULL):
+    Chest, Back, Shoulders and so on. Finer muscles (Upper Chest, Lats, ...)
+    are child rows of those. They're kept but not offered yet, so finer
+    contribution-weighting can come back by linking to them, with no
+    migration. See docs/constitution.md §3."""
+
     __tablename__ = "muscles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
-    # Coarser grouping for display/filtering (e.g. "Chest" groups
-    # "Upper Chest" / "Mid Chest" / "Lower Chest") without losing the
-    # granular row each muscle needs for contribution-weighting.
+    # The group a muscle belongs to (e.g. "chest" for both Chest and Upper Chest).
     muscle_group: Mapped[str] = mapped_column(String(100))
+    parent_muscle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("muscles.id"), nullable=True
+    )
 
 
 class EquipmentModel(Base):
@@ -79,12 +86,6 @@ class ExerciseModel(Base):
     muscle_links: Mapped[list["ExerciseMuscleModel"]] = relationship(
         back_populates="exercise", cascade="all, delete-orphan"
     )
-    set_type_links: Mapped[list["ExerciseSetTypeModel"]] = relationship(
-        back_populates="exercise", cascade="all, delete-orphan"
-    )
-    tempo_links: Mapped[list["ExerciseTempoModel"]] = relationship(
-        back_populates="exercise", cascade="all, delete-orphan"
-    )
 
 
 class ExerciseMuscleModel(Base):
@@ -101,31 +102,3 @@ class ExerciseMuscleModel(Base):
 
     exercise: Mapped[ExerciseModel] = relationship(back_populates="muscle_links")
     muscle: Mapped[MuscleModel] = relationship()
-
-
-class ExerciseSetTypeModel(Base):
-    """Many-to-many Exercise<->SetType: which set structures suit this exercise."""
-
-    __tablename__ = "exercise_set_types"
-    __table_args__ = (UniqueConstraint("exercise_id", "set_type_id"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
-    set_type_id: Mapped[int] = mapped_column(ForeignKey("set_types.id"))
-
-    exercise: Mapped[ExerciseModel] = relationship(back_populates="set_type_links")
-    set_type: Mapped[SetTypeModel] = relationship()
-
-
-class ExerciseTempoModel(Base):
-    """Many-to-many Exercise<->Tempo: which tempos suit this exercise."""
-
-    __tablename__ = "exercise_tempos"
-    __table_args__ = (UniqueConstraint("exercise_id", "tempo_id"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
-    tempo_id: Mapped[int] = mapped_column(ForeignKey("tempos.id"))
-
-    exercise: Mapped[ExerciseModel] = relationship(back_populates="tempo_links")
-    tempo: Mapped[TempoModel] = relationship()

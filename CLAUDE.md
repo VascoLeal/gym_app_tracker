@@ -87,10 +87,13 @@ push to `main` deploys to production and runs migrations.
 
 FastAPI + SQLAlchemy 2.x/Alembic + PostgreSQL (Neon) + argon2-cffi + PyJWT
 (HS256, single 30-day token, no refresh rotation yet) on the backend;
-React + TypeScript + Vite on the frontend, plain component state for now
-(no router yet — see `project-brief.md` for when that's expected to
-change). Full rationale in `project-brief.md` §2.
+React + TypeScript + Vite + react-router-dom on the frontend, plain
+component state otherwise, Vitest + Testing Library for tests. Full
+rationale in `project-brief.md` §2. Deployed on Render (see Deployment above).
 
 No offline support yet (Dexie/IndexedDB sync is explicitly deferred to its
-own milestone — see Open items). Mesocycle creation now has an in-app UI
-(built 2026-09-15) — the exercise library itself is still `/docs`-only.
+own milestone — see Open items). Mesocycles and library exercises are both
+created and edited in the app.
+
+The current work plan and milestone status live in
+`docs/feedback/2026-10-17-testing-feedback.md` §4.
