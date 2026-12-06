@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -54,7 +55,7 @@ def _mesocycle_payload(exercise_ids, name="Athlete A's Block"):
     return {
         "name": name,
         "number_of_weeks": 4,
-        "deload_strategy": "none",
+        "final_week_strategy": "normal",
         "workout_templates": [{
             "name": "Push A", "order_in_split": 1,
             "exercise_ids": [exercise_ids["Barbell Bench Press"]],
@@ -114,7 +115,7 @@ def test_athlete_b_cannot_start_or_edit_athlete_as_mesocycle(client, exercise_id
 
     # A can still legitimately start their own mesocycle afterward.
     a_headers = _auth_headers(athlete_a["access_token"])
-    assert client.post(f"/mesocycles/{mesocycle['id']}/start", headers=a_headers).status_code == 200
+    assert plan_and_start(client, mesocycle, headers=a_headers).status_code == 200
 
 
 def test_athlete_b_cannot_touch_athlete_as_workout_templates_or_exercises(
@@ -193,7 +194,7 @@ def test_athlete_b_cannot_touch_athlete_as_workout_sessions(
     mesocycle = client.post(
         "/mesocycles", json=_mesocycle_payload(exercise_ids), headers=a_headers
     ).json()
-    client.post(f"/mesocycles/{mesocycle['id']}/start", headers=a_headers)
+    plan_and_start(client, mesocycle, headers=a_headers)
 
     # B can't start a session on A's mesocycle at all.
     assert client.post(
@@ -228,6 +229,39 @@ def test_athlete_b_cannot_touch_athlete_as_workout_sessions(
     assert client.post(
         f"/workout-sessions/{session['id']}/complete", headers=a_headers
     ).status_code == 200
+
+
+def test_athlete_b_cannot_reorder_read_history_of_or_borrow_weeks_from_a(
+    client, exercise_ids, two_athletes
+):
+    athlete_a, athlete_b = two_athletes
+    a_headers = _auth_headers(athlete_a["access_token"])
+    b_headers = _auth_headers(athlete_b["access_token"])
+    a_draft = client.post(
+        "/mesocycles", json=_mesocycle_payload(exercise_ids), headers=a_headers
+    ).json()
+    b_draft = client.post(
+        "/mesocycles", json=_mesocycle_payload(exercise_ids, name="B's Block"), headers=b_headers
+    ).json()
+
+    assert client.patch(
+        f"/mesocycles/{a_draft['id']}/order", json={"new_position": 1}, headers=b_headers
+    ).status_code == 404
+    assert client.get(f"/mesocycles/{a_draft['id']}/sessions", headers=b_headers).status_code == 404
+
+    # B can't attach a plan to one of A's weeks through B's own exercise slot.
+    b_slot = b_draft["workout_templates"][0]["exercises"][0]
+    response = client.post(
+        f"/template-exercises/{b_slot['id']}/prescriptions",
+        json={"week_id": a_draft["weeks"][0]["id"],
+              "sets": [{"set_type": "straight_set", "tempo": "normal",
+                        "rep_range_min": 8, "rep_range_max": 10}]},
+        headers=b_headers,
+    )
+    assert response.status_code == 422
+    assert client.get(
+        f"/weeks/{a_draft['weeks'][0]['id']}/prescriptions", headers=a_headers
+    ).json() == []
 
 
 def test_unauthenticated_requests_are_rejected(client, exercise_ids):

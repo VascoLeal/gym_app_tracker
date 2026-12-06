@@ -8,6 +8,7 @@ from app.api.schemas import (
     PrescribedSetResponse,
     SetPerformanceResponse,
     WorkoutSessionResponse,
+    WorkoutSessionSummaryResponse,
 )
 from app.application.session_service import (
     InvalidSessionState,
@@ -21,10 +22,11 @@ from app.application.session_service import (
     complete_session,
     get_prescription_for,
     get_session,
+    list_mesocycle_sessions,
     log_set,
     start_session,
 )
-from app.application.mesocycle_service import MesocycleNotFound
+from app.application.mesocycle_service import MesocycleNotFound, day_number
 from app.domain.set_types import is_warmup
 from app.infrastructure.database import get_db
 from app.infrastructure.models import AthleteModel
@@ -72,10 +74,47 @@ def _session_to_response(db: Session, ws: WorkoutSessionModel) -> WorkoutSession
 
     return WorkoutSessionResponse(
         id=ws.id, mesocycle_id=ws.mesocycle_id, week_id=ws.week_id,
-        workout_template_id=ws.workout_template_id, status=ws.status,
+        week_number=ws.week.week_number,
+        workout_template_id=ws.workout_template_id,
+        workout_template_name=ws.workout_template.name,
+        day_number=day_number(ws.mesocycle, ws.workout_template_id),
+        training_days_per_week=len(ws.mesocycle.workout_templates),
+        status=ws.status,
         started_at=ws.started_at, completed_at=ws.completed_at,
         performed_exercises=performed_exercises,
     )
+
+
+@router.get(
+    "/mesocycles/{mesocycle_id}/sessions",
+    response_model=list[WorkoutSessionSummaryResponse],
+)
+def list_mesocycle_sessions_route(
+    mesocycle_id: int,
+    db: Session = Depends(get_db),
+    current_athlete: AthleteModel = Depends(get_current_athlete),
+) -> list[WorkoutSessionSummaryResponse]:
+    """A mesocycle's session history, oldest first, for the mesocycle
+    viewer. Kept to one line per session so a 12-week block stays one small
+    request; each session's sets come from GET /workout-sessions/{id}."""
+    try:
+        sessions = list_mesocycle_sessions(db, mesocycle_id, current_athlete.id)
+    except MesocycleNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+        ) from exc
+    return [
+        WorkoutSessionSummaryResponse(
+            id=ws.id,
+            week_number=ws.week.week_number,
+            day_number=day_number(ws.mesocycle, ws.workout_template_id),
+            training_days_per_week=len(ws.mesocycle.workout_templates),
+            workout_template_name=ws.workout_template.name,
+            status=ws.status,
+            sets_logged=sum(len(pe.sets) for pe in ws.performed_exercises),
+        )
+        for ws in sessions
+    ]
 
 
 @router.post(

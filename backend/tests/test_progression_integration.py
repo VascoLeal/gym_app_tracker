@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -57,20 +58,30 @@ def exercise_ids(client):
     return {e["name"]: e["id"] for e in client.get("/exercises").json()}
 
 
-def _create_mesocycle(client, athlete_id, exercise_ids, weeks, deload_strategy):
+def _create_mesocycle(client, athlete_id, exercise_ids, weeks, final_week_strategy):
     created = client.post(
         "/mesocycles",
         json={
             "name": "Block 1",
             "number_of_weeks": weeks,
-            "deload_strategy": deload_strategy,
+            "final_week_strategy": final_week_strategy,
             "workout_templates": [{
                 "name": "Push A", "order_in_split": 1,
                 "exercise_ids": [exercise_ids["Barbell Bench Press"]],
             }],
         },
     ).json()
-    return client.post(f"/mesocycles/{created['id']}/start").json()
+    return created  # a draft: _start_session starts it after week 1 is planned
+
+
+def _start_session(client, mesocycle_id):
+    """Starts the mesocycle the first time it's needed, then its next
+    session. Tests plan week 1 on the draft first, since a mesocycle can't
+    start without it; any slot left unplanned gets a default set."""
+    mesocycle = client.get(f"/mesocycles/{mesocycle_id}").json()
+    if mesocycle["status"] == "draft":
+        assert plan_and_start(client, mesocycle).status_code == 200
+    return client.post(f"/mesocycles/{mesocycle_id}/sessions/start")
 
 
 def _prescribe_week_1(client, mesocycle):
@@ -91,7 +102,7 @@ def _run_session(client, mesocycle_id, actual_weight, actual_reps, actual_rpe):
     """Starts the next session, logs the given performance against every
     prescribed set for the day's exercise (correctly linked by
     set_prescription_id), and completes it. Returns the completed session."""
-    session = client.post(f"/mesocycles/{mesocycle_id}/sessions/start").json()
+    session = _start_session(client, mesocycle_id).json()
     performed_exercise_id = session["performed_exercises"][0]["id"]
     for prescribed_set in session["performed_exercises"][0]["prescribed_sets"]:
         client.post(
@@ -109,7 +120,7 @@ def _run_session(client, mesocycle_id, actual_weight, actual_reps, actual_rpe):
 def test_hitting_top_of_range_auto_generates_increased_weight_for_next_week(
     client, athlete_id, exercise_ids
 ):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="none")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="normal")
     _prescribe_week_1(client, mesocycle)
 
     # Hit the top of the range (10 reps) at week 1's target RPE (7.0).
@@ -124,7 +135,7 @@ def test_hitting_top_of_range_auto_generates_increased_weight_for_next_week(
 
 
 def test_missing_reps_auto_generates_decreased_weight(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="none")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="normal")
     _prescribe_week_1(client, mesocycle)
 
     # Missed the bottom of the range (8).
@@ -140,7 +151,7 @@ def test_reduced_load_deload_week_gets_flat_fifty_percent_regardless_of_performa
     client, athlete_id, exercise_ids
 ):
     # 4 weeks, reduced_load -> week 4 is the deload week.
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="reduced_load")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="reduced_load")
     _prescribe_week_1(client, mesocycle)
 
     # Week 1 (target_weight=100, manually set): crush it -> week 2 auto-set to 105.0 (100*1.05).
@@ -159,7 +170,7 @@ def test_reduced_load_deload_week_gets_flat_fifty_percent_regardless_of_performa
 
 
 def test_rest_deload_week_gets_no_generated_prescription(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="rest")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="rest")
     _prescribe_week_1(client, mesocycle)
 
     completed = None
@@ -172,10 +183,10 @@ def test_rest_deload_week_gets_no_generated_prescription(client, athlete_id, exe
 
 
 def test_exercise_swap_does_not_generate_a_recommendation(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="none")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="normal")
     _prescribe_week_1(client, mesocycle)
 
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
     performed_exercise_id = session["performed_exercises"][0]["id"]
     prescribed_set_id = session["performed_exercises"][0]["prescribed_sets"][0]["id"]
 
@@ -205,14 +216,13 @@ def test_dumbbell_tiered_increment_below_ten(client, athlete_id, exercise_ids):
         "/mesocycles",
         json={
             "name": "Arms Block", "number_of_weeks": 4,
-            "deload_strategy": "none",
+            "final_week_strategy": "normal",
             "workout_templates": [{
                 "name": "Arms A", "order_in_split": 1,
                 "exercise_ids": [exercise_ids["Dumbbell Bicep Curl"]],
             }],
         },
     ).json()
-    mesocycle = client.post(f"/mesocycles/{mesocycle['id']}/start").json()
     slot = mesocycle["workout_templates"][0]["exercises"][0]
     week_1 = mesocycle["weeks"][0]
     client.post(
@@ -239,7 +249,7 @@ def test_warmup_sets_excluded_from_decision_and_carried_forward_unchanged(
     no real rep-range target) with working sets must base the progression
     decision ONLY on the working sets, and must leave warm-up weights
     untouched in the generated next week."""
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="none")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="normal")
     slot = mesocycle["workout_templates"][0]["exercises"][0]
     week_1 = mesocycle["weeks"][0]
 
@@ -264,7 +274,7 @@ def test_warmup_sets_excluded_from_decision_and_carried_forward_unchanged(
         },
     ).json()
 
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
     performed_exercise_id = session["performed_exercises"][0]["id"]
     prescribed_sets = session["performed_exercises"][0]["prescribed_sets"]
 

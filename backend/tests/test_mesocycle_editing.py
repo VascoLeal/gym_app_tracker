@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -59,11 +60,12 @@ def exercise_ids(client):
 
 @pytest.fixture()
 def mesocycle(client, athlete_id, exercise_ids):
-    created = client.post(
+    """A draft: exercise order can only change before the mesocycle starts."""
+    return client.post(
         "/mesocycles",
         json={
             "name": "Block 1", "number_of_weeks": 4,
-            "deload_strategy": "none",
+            "final_week_strategy": "normal",
             "workout_templates": [{
                 "name": "Push A", "order_in_split": 1,
                 "exercise_ids": [
@@ -74,7 +76,6 @@ def mesocycle(client, athlete_id, exercise_ids):
             }],
         },
     ).json()
-    return client.post(f"/mesocycles/{created['id']}/start").json()
 
 
 def test_reorder_moves_exercise_and_shifts_others(client, mesocycle):
@@ -105,8 +106,8 @@ def test_cannot_reorder_after_mesocycle_started(client, athlete_id, mesocycle, e
     exercises = mesocycle["workout_templates"][0]["exercises"]
     bench_id = next(e["id"] for e in exercises if e["exercise_name"] == "Barbell Bench Press")
 
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
-    client.post(f"/workout-sessions/{session['id']}/complete")
+    # Locked from the start itself, before any session (decided 2026-11-06).
+    assert plan_and_start(client, mesocycle).status_code == 200
 
     response = client.patch(
         f"/template-exercises/{bench_id}/order", json={"new_position": 1}

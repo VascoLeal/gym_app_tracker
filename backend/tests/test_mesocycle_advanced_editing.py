@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -57,19 +58,34 @@ def exercise_ids(client):
     return {e["name"]: e["id"] for e in client.get("/exercises").json()}
 
 
-def _create_and_start(client, athlete_id, exercise_ids, weeks=4, deload_strategy="none"):
-    created = client.post(
+def _create_draft(client, exercise_ids, weeks=4, final_week_strategy="normal", days=None):
+    days = days or [("Push A", ["Barbell Bench Press"])]
+    return client.post(
         "/mesocycles",
         json={
             "name": "Block 1", "number_of_weeks": weeks,
-            "deload_strategy": deload_strategy,
-            "workout_templates": [{
-                "name": "Push A", "order_in_split": 1,
-                "exercise_ids": [exercise_ids["Barbell Bench Press"]],
-            }],
+            "final_week_strategy": final_week_strategy,
+            "workout_templates": [
+                {"name": name, "order_in_split": i,
+                 "exercise_ids": [exercise_ids[e] for e in exercises]}
+                for i, (name, exercises) in enumerate(days, start=1)
+            ],
         },
     ).json()
-    return client.post(f"/mesocycles/{created['id']}/start").json()
+
+
+def _create_and_start(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="normal"):
+    draft = _create_draft(client, exercise_ids, weeks, final_week_strategy)
+    return plan_and_start(client, draft).json()
+
+
+def _plan(client, slot_id, week_id, notes=""):
+    return client.post(
+        f"/template-exercises/{slot_id}/prescriptions",
+        json={"week_id": week_id, "notes": notes,
+              "sets": [{"set_type": "straight_set", "tempo": "normal",
+                        "rep_range_min": 8, "rep_range_max": 10}]},
+    )
 
 
 def _run_session(client, mesocycle_id):
@@ -94,31 +110,52 @@ def test_rename_mesocycle_works_even_after_started(client, athlete_id, exercise_
     assert response.json()["name"] == "New Name"
 
 
-def test_edit_number_of_weeks_before_any_session_regenerates_target_rpes(
+def test_edit_number_of_weeks_on_a_draft_regenerates_target_rpes(
     client, athlete_id, exercise_ids
 ):
-    mesocycle = _create_and_start(client, athlete_id, exercise_ids, weeks=4)
+    draft = _create_draft(client, exercise_ids, weeks=4)
 
-    response = client.patch(f"/mesocycles/{mesocycle['id']}", json={"number_of_weeks": 6})
+    response = client.patch(f"/mesocycles/{draft['id']}", json={"number_of_weeks": 6})
     assert response.status_code == 200
     body = response.json()
     assert len(body["weeks"]) == 6
-    assert [w["is_deload"] for w in body["weeks"]] == [False] * 6  # still "none" strategy
+    assert [w["is_deload"] for w in body["weeks"]] == [False] * 6  # still the "normal" final week
 
 
-def test_edit_number_of_weeks_after_a_session_is_blocked(client, athlete_id, exercise_ids):
+def test_changing_the_final_week_on_a_draft_makes_it_a_deload(client, athlete_id, exercise_ids):
+    draft = _create_draft(client, exercise_ids, weeks=4)
+
+    body = client.patch(
+        f"/mesocycles/{draft['id']}", json={"final_week_strategy": "rest"}
+    ).json()
+    assert body["final_week_strategy"] == "rest"
+    assert [w["is_deload"] for w in body["weeks"]] == [False, False, False, True]
+
+    unknown = client.patch(f"/mesocycles/{draft['id']}", json={"final_week_strategy": "none"})
+    assert unknown.status_code == 422
+
+
+def test_length_and_final_week_are_locked_from_the_moment_it_starts(
+    client, athlete_id, exercise_ids
+):
+    # Blocked as soon as it's active, before any session is logged
+    # (decided 2026-11-06: shape edits are blocked after start, not confirmed).
     mesocycle = _create_and_start(client, athlete_id, exercise_ids, weeks=4)
-    _run_session(client, mesocycle["id"])
+    assert mesocycle["sessions_completed"] == 0
 
-    response = client.patch(f"/mesocycles/{mesocycle['id']}", json={"number_of_weeks": 6})
-    assert response.status_code == 409
+    assert client.patch(
+        f"/mesocycles/{mesocycle['id']}", json={"number_of_weeks": 6}
+    ).status_code == 409
+    assert client.patch(
+        f"/mesocycles/{mesocycle['id']}", json={"final_week_strategy": "rest"}
+    ).status_code == 409
 
 
 # --- workout template CRUD ---
 
 
 def test_add_edit_reorder_and_remove_workout_template(client, athlete_id, exercise_ids):
-    mesocycle = _create_and_start(client, athlete_id, exercise_ids)
+    mesocycle = _create_draft(client, exercise_ids)
 
     added = client.post(
         f"/mesocycles/{mesocycle['id']}/workout-templates",
@@ -143,18 +180,33 @@ def test_add_edit_reorder_and_remove_workout_template(client, athlete_id, exerci
     assert len(final["workout_templates"]) == 1
 
 
-def test_cannot_add_workout_template_after_mesocycle_started(
+def test_training_days_and_exercises_are_locked_from_the_moment_it_starts(
     client, athlete_id, exercise_ids
 ):
     mesocycle = _create_and_start(client, athlete_id, exercise_ids)
-    _run_session(client, mesocycle["id"])
+    template_id = mesocycle["workout_templates"][0]["id"]
+    slot_id = mesocycle["workout_templates"][0]["exercises"][0]["id"]
 
-    response = client.post(
+    assert client.post(
         f"/mesocycles/{mesocycle['id']}/workout-templates",
         json={"name": "Pull A", "order_in_split": 2,
               "exercise_ids": [exercise_ids["Lat Pulldown"]]},
-    )
-    assert response.status_code == 409
+    ).status_code == 409
+    assert client.patch(
+        f"/workout-templates/{template_id}/order", json={"new_position": 1}
+    ).status_code == 409
+    assert client.post(
+        f"/workout-templates/{template_id}/exercises",
+        json={"exercise_id": exercise_ids["Lat Pulldown"]},
+    ).status_code == 409
+    assert client.patch(
+        f"/template-exercises/{slot_id}", json={"exercise_id": exercise_ids["Lat Pulldown"]}
+    ).status_code == 409
+    assert client.patch(
+        f"/template-exercises/{slot_id}/order", json={"new_position": 1}
+    ).status_code == 409
+    assert client.delete(f"/template-exercises/{slot_id}").status_code == 409
+    assert client.delete(f"/workout-templates/{template_id}").status_code == 409
 
 
 def test_rename_workout_template_still_works_after_started(client, athlete_id, exercise_ids):
@@ -219,16 +271,10 @@ def test_editing_prescription_for_untrained_future_week_still_works(
 def test_editing_prescription_for_already_trained_week_is_blocked(
     client, athlete_id, exercise_ids
 ):
-    mesocycle = _create_and_start(client, athlete_id, exercise_ids, weeks=4)
-    slot = mesocycle["workout_templates"][0]["exercises"][0]
-    week_1 = mesocycle["weeks"][0]
-
-    prescription = client.post(
-        f"/template-exercises/{slot['id']}/prescriptions",
-        json={"week_id": week_1["id"], "notes": "",
-              "sets": [{"set_type": "straight_set", "tempo": "normal",
-                        "rep_range_min": 8, "rep_range_max": 10}]},
-    ).json()
+    draft = _create_draft(client, exercise_ids, weeks=4)
+    slot = draft["workout_templates"][0]["exercises"][0]
+    prescription = _plan(client, slot["id"], draft["weeks"][0]["id"]).json()
+    mesocycle = plan_and_start(client, draft).json()
 
     _run_session(client, mesocycle["id"])  # trains week 1
 
@@ -245,3 +291,50 @@ def test_editing_prescription_for_already_trained_week_is_blocked(
         f"/set-prescriptions/{set_id}", json={"rep_range_min": 5}
     ).status_code == 409
     assert client.delete(f"/set-prescriptions/{set_id}").status_code == 409
+
+
+def test_completing_one_day_locks_only_that_days_plan_for_the_week(
+    client, athlete_id, exercise_ids
+):
+    """The lock is per exercise slot and week: finishing Push A in week 1
+    must leave Pull A's week 1 plan editable until Pull A is done too."""
+    draft = _create_draft(
+        client, exercise_ids,
+        days=[("Push A", ["Barbell Bench Press"]), ("Pull A", ["Lat Pulldown"])],
+    )
+    week_1_id = draft["weeks"][0]["id"]
+    push_slot = draft["workout_templates"][0]["exercises"][0]
+    pull_slot = draft["workout_templates"][1]["exercises"][0]
+    push_plan = _plan(client, push_slot["id"], week_1_id).json()
+    pull_plan = _plan(client, pull_slot["id"], week_1_id).json()
+    mesocycle = plan_and_start(client, draft).json()
+
+    _run_session(client, mesocycle["id"])  # Push A, week 1
+
+    assert client.patch(
+        f"/exercise-prescriptions/{push_plan['id']}", json={"notes": "too late"}
+    ).status_code == 409
+    assert client.patch(
+        f"/exercise-prescriptions/{pull_plan['id']}", json={"notes": "still fine"}
+    ).status_code == 200
+    assert client.post(
+        f"/exercise-prescriptions/{pull_plan['id']}/sets",
+        json={"set_type": "straight_set", "tempo": "normal",
+              "rep_range_min": 8, "rep_range_max": 10},
+    ).status_code == 201
+
+    _run_session(client, mesocycle["id"])  # Pull A, week 1
+
+    assert client.patch(
+        f"/exercise-prescriptions/{pull_plan['id']}", json={"notes": "now too late"}
+    ).status_code == 409
+
+
+def test_a_week_can_only_be_planned_once_per_exercise(client, athlete_id, exercise_ids):
+    draft = _create_draft(client, exercise_ids)
+    slot_id = draft["workout_templates"][0]["exercises"][0]["id"]
+    week_1_id = draft["weeks"][0]["id"]
+
+    assert _plan(client, slot_id, week_1_id).status_code == 201
+    # A second plan for the same exercise and week was a database error (500).
+    assert _plan(client, slot_id, week_1_id).status_code == 409
