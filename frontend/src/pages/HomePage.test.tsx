@@ -1,0 +1,118 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Mesocycle } from "../api/mesocycles";
+import { HomePage } from "./HomePage";
+
+vi.mock("../auth/AuthContext", () => ({
+  useAuth: () => ({ token: "test-token", athlete: { email: "lifter@example.com" } }),
+}));
+
+function mesocycle(id: number, name: string, overrides: Partial<Mesocycle> = {}): Mesocycle {
+  return {
+    id, athlete_id: 1, name, number_of_weeks: 6, final_week_strategy: "rest",
+    status: "draft", sessions_completed: 0, current_week_number: 1, current_day_number: 1,
+    training_days_per_week: 2, next_workout_template_id: null, in_progress_session_id: null,
+    weeks: [], workout_templates: [],
+    ...overrides,
+  };
+}
+
+const ACTIVE = mesocycle(1, "Spring Block", {
+  status: "active", sessions_completed: 4, current_week_number: 2, current_day_number: 2,
+  training_days_per_week: 3, next_workout_template_id: 12,
+  workout_templates: [
+    { id: 11, name: "Push", order_in_split: 1, exercises: [] },
+    { id: 12, name: "Pull", order_in_split: 2, exercises: [] },
+    { id: 13, name: "Legs", order_in_split: 3, exercises: [] },
+  ],
+});
+
+// The server's list, in the server's order, plus a record of every write.
+function serve(list: Mesocycle[]) {
+  const writes: { method: string; url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") {
+        writes.push({ method: init.method, url, body: init.body ? JSON.parse(String(init.body)) : null });
+        return new Response(init.method === "DELETE" ? null : "[]", {
+          status: init.method === "DELETE" ? 204 : 200,
+        });
+      }
+      return new Response(JSON.stringify(list), { status: 200 });
+    })
+  );
+  return writes;
+}
+
+function renderHome(overrides: Partial<Parameters<typeof HomePage>[0]> = {}) {
+  render(
+    <HomePage
+      onOpenSession={() => {}}
+      onCreateMesocycle={() => {}}
+      onEditMesocycle={() => {}}
+      onViewMesocycle={() => {}}
+      onOpenExerciseLibrary={() => {}}
+      {...overrides}
+    />
+  );
+}
+
+function draftCard(name: string) {
+  return within(screen.getByRole("heading", { name }).closest(".mesocycle-card") as HTMLElement);
+}
+
+describe("HomePage", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the active block's week and day, and opens its viewer (D-2, D-4)", async () => {
+    serve([ACTIVE]);
+    const onViewMesocycle = vi.fn();
+    renderHome({ onViewMesocycle });
+
+    expect(await screen.findByText("Week 2 · Day 2 of 3")).toBeTruthy();
+    expect(screen.getByText(/Pull/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "View mesocycle" }));
+    expect(onViewMesocycle).toHaveBeenCalledWith(1);
+  });
+
+  it("marks the first draft up next and moves drafts with the arrows (D-1)", async () => {
+    const writes = serve([ACTIVE, mesocycle(2, "Block A"), mesocycle(3, "Block B")]);
+    renderHome();
+
+    await screen.findByText("Block A");
+    expect(draftCard("Block A").getByText("Up next")).toBeTruthy();
+    expect(draftCard("Block B").queryByText("Up next")).toBeNull();
+    expect(draftCard("Block A").getByRole("button", { name: "Move Block A up" })).toHaveProperty("disabled", true);
+    expect(draftCard("Block B").getByRole("button", { name: "Move Block B down" })).toHaveProperty("disabled", true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Move Block B up" }));
+    await vi.waitFor(() =>
+      expect(writes).toEqual([
+        { method: "PATCH", url: expect.stringContaining("/mesocycles/3/order"), body: { new_position: 1 } },
+      ])
+    );
+  });
+
+  it("deletes a draft only after the second tap, and Keep it sends nothing", async () => {
+    const writes = serve([mesocycle(2, "Block A")]);
+    renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete draft" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("can't be undone");
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(writes).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete draft" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete draft" }));
+    await vi.waitFor(() =>
+      expect(writes).toEqual([
+        { method: "DELETE", url: expect.stringContaining("/mesocycles/2"), body: null },
+      ])
+    );
+  });
+});

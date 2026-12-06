@@ -37,7 +37,11 @@ export interface WorkoutSession {
   id: number;
   mesocycle_id: number;
   week_id: number;
+  week_number: number;
   workout_template_id: number;
+  workout_template_name: string;
+  day_number: number;
+  training_days_per_week: number;
   status: "in_progress" | "completed" | "abandoned";
   started_at: string;
   completed_at: string | null;

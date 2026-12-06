@@ -444,3 +444,167 @@ button:disabled {
   padding: 4px 0;
   font-size: 15px;
 }
+
+/* Lifecycle and navigation (M3) */
+
+.screen-subtitle,
+.position-label {
+  margin: 0;
+  color: var(--text-h);
+}
+
+.card-meta {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.section-heading {
+  width: 100%;
+  max-width: 360px;
+  margin: 8px 0 0;
+  font-size: 18px;
+  text-align: left;
+}
+
+.builder-screen .section-heading {
+  max-width: none;
+}
+
+.back-link {
+  align-self: flex-start;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+/* Draft cards read left to right; the active card above stays centred. */
+.draft-card {
+  text-align: left;
+}
+
+.draft-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.draft-card-header h2 {
+  margin: 0;
+  text-align: left;
+}
+
+.up-next {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.draft-card-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Destructive actions read as a link until tapped, then ask first. */
+.danger-link {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  min-height: 44px;
+  color: #f87171;
+  font-size: 15px;
+}
+
+.danger-button {
+  border-color: #f87171;
+  background: rgba(248, 113, 113, 0.15);
+}
+
+.confirm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #f87171;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.confirm-panel p {
+  margin: 0;
+  color: var(--text-h);
+}
+
+.danger-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* Mesocycle viewer */
+
+.disclosure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 8px 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.viewer-exercise,
+.viewer-session {
+  border-top: 1px solid var(--border);
+}
+
+.viewer-exercise:first-of-type,
+.viewer-session:first-of-type {
+  border-top: none;
+}
+
+.viewer-weeks {
+  text-align: left;
+  list-style: none;
+  padding: 0 0 8px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+/* Beats the builder's `.template-card li`, which centres a row's items. */
+.template-card .viewer-weeks li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.viewer-week-label {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.viewer-week-current {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+
+.viewer-session-exercise h4 {
+  margin: 4px 0;
+}

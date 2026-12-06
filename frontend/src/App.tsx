@@ -7,6 +7,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { HomePage } from "./pages/HomePage";
 import { WorkoutPage } from "./pages/WorkoutPage";
 import { MesocycleBuilderPage } from "./pages/MesocycleBuilderPage";
+import { MesocycleViewerPage } from "./pages/MesocycleViewerPage";
 import { ExerciseLibraryPage } from "./pages/ExerciseLibraryPage";
 import "./App.css";
 
@@ -47,6 +48,7 @@ function HomeRoute() {
       onOpenSession={(sessionId) => navigate(`/workout/${sessionId}`)}
       onCreateMesocycle={() => navigate("/mesocycles/new")}
       onEditMesocycle={(mesocycleId) => navigate(`/mesocycles/${mesocycleId}/edit`)}
+      onViewMesocycle={(mesocycleId) => navigate(`/mesocycles/${mesocycleId}`)}
       onOpenExerciseLibrary={() => navigate("/exercise-library")}
     />
   );
@@ -69,9 +71,17 @@ function MesocycleBuilderRoute() {
   return (
     <MesocycleBuilderPage
       mesocycleId={mesocycleId ? Number(mesocycleId) : null}
+      // replace: Back from the new draft goes Home, not to an empty form.
+      onCreated={(id) => navigate(`/mesocycles/${id}/edit`, { replace: true })}
       onDone={() => navigate("/home")}
     />
   );
+}
+
+function MesocycleViewerRoute() {
+  const { mesocycleId } = useParams();
+  const navigate = useNavigate();
+  return <MesocycleViewerPage mesocycleId={Number(mesocycleId)} onDone={() => navigate("/home")} />;
 }
 
 function AppContent() {
@@ -139,6 +149,14 @@ function AppContent() {
         element={
           <RequireAuth>
             <MesocycleBuilderRoute />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/mesocycles/:mesocycleId"
+        element={
+          <RequireAuth>
+            <MesocycleViewerRoute />
           </RequireAuth>
         }
       />

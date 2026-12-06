@@ -1,0 +1,69 @@
+// Display helpers shared by the Home, viewer and workout screens. They only
+// format what the server already decided; no training rules live here.
+import type { PrescribedSet, SetPerformance } from "./api/sessions";
+import { FINAL_WEEK_LABELS, SET_TYPE_LABELS } from "./constants";
+
+// "Week 3 · Day 2 of 4". Weeks count sessions, not calendar time, so this
+// never shows a date.
+export function positionLabel(week: number, day: number, daysPerWeek: number): string {
+  return `Week ${week} · Day ${day} of ${daysPerWeek}`;
+}
+
+export function finalWeekLabel(strategy: string): string {
+  return FINAL_WEEK_LABELS[strategy] ?? strategy;
+}
+
+export function repRangeLabel(min: number, max: number): string {
+  return min === max ? `${min}` : `${min}–${max}`;
+}
+
+interface PlannedSet {
+  set_type: string;
+  tempo: string;
+  rep_range_min: number;
+  rep_range_max: number;
+  target_weight: number | null;
+}
+
+// One planned set in a few characters, e.g. "60 kg × 8–10", "8–12 reps"
+// with no weight set, or "20 kg × 10 warm-up". Set type and tempo appear only
+// when they aren't the everyday straight set at normal tempo.
+export function plannedSetLabel(set: PlannedSet): string {
+  const reps = repRangeLabel(set.rep_range_min, set.rep_range_max);
+  const load = set.target_weight != null ? `${set.target_weight} kg × ${reps}` : `${reps} reps`;
+  const extras = [
+    set.set_type === "straight_set" ? null : (SET_TYPE_LABELS[set.set_type] ?? set.set_type).toLowerCase(),
+    set.tempo === "normal" ? null : `${set.tempo} tempo`,
+  ].filter(Boolean);
+  return [load, ...extras].join(" ");
+}
+
+// The server already sends no target RPE for warm-up sets.
+export function describeTarget(prescribed: PrescribedSet): string {
+  return [
+    prescribed.target_weight != null ? `${prescribed.target_weight} kg` : null,
+    `${repRangeLabel(prescribed.rep_range_min, prescribed.rep_range_max)} reps`,
+    prescribed.target_rpe != null ? `RPE ${prescribed.target_rpe}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function describePerformed(performed: SetPerformance): string {
+  const weight = performed.actual_weight != null ? `${performed.actual_weight} kg × ` : "";
+  const rpe = performed.actual_rpe != null ? ` @ RPE ${performed.actual_rpe}` : "";
+  return `${weight}${performed.actual_reps ?? "–"}${rpe}`;
+}
+
+// A whole exercise-week in one line, with repeated sets collapsed:
+// "20 kg × 10 warm-up, 3 sets of 60 kg × 8–10".
+export function summarizePlannedSets(sets: PlannedSet[]): string {
+  const groups: { label: string; count: number }[] = [];
+  for (const set of sets) {
+    const label = plannedSetLabel(set);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.count += 1;
+    else groups.push({ label, count: 1 });
+  }
+  return groups.map((g) => (g.count > 1 ? `${g.count} sets of ${g.label}` : g.label)).join(", ");
+}

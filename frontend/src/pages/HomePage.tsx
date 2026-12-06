@@ -1,26 +1,81 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { ApiError } from "../api/client";
-import { listMyMesocycles, type Mesocycle } from "../api/mesocycles";
+import {
+  deleteMesocycle,
+  listMyMesocycles,
+  reorderDraft,
+  type Mesocycle,
+} from "../api/mesocycles";
 import { startSession } from "../api/sessions";
+import { ConfirmButton } from "../components/ConfirmButton";
+import { finalWeekLabel, positionLabel } from "../format";
+
+function errorMessage(err: unknown): string {
+  return err instanceof ApiError ? err.message : "Something went wrong.";
+}
 
 function DraftCard({
   mesocycle,
+  index,
+  draftCount,
   onEdit,
+  onMove,
+  onDelete,
 }: {
   mesocycle: Mesocycle;
+  index: number;
+  draftCount: number;
   onEdit: (mesocycleId: number) => void;
+  onMove: (mesocycle: Mesocycle, newPosition: number) => void;
+  onDelete: (mesocycle: Mesocycle) => Promise<void>;
 }) {
+  const days = mesocycle.training_days_per_week;
   return (
-    <div className="mesocycle-card">
-      <h2>{mesocycle.name}</h2>
-      <p>
-        Draft — {mesocycle.number_of_weeks} weeks, {mesocycle.workout_templates.length} training
-        day{mesocycle.workout_templates.length === 1 ? "" : "s"}
+    <div className="mesocycle-card draft-card">
+      <div className="draft-card-header">
+        <h2>{mesocycle.name}</h2>
+        {/* The server lists drafts in the athlete's order; the first is next. */}
+        {index === 0 && <span className="set-badge up-next">Up next</span>}
+      </div>
+      <p className="card-meta">
+        Draft · {mesocycle.number_of_weeks} weeks · {days} training day{days === 1 ? "" : "s"} ·
+        Final week: {finalWeekLabel(mesocycle.final_week_strategy)}
       </p>
       <button type="button" onClick={() => onEdit(mesocycle.id)}>
         Continue planning
       </button>
+      <div className="draft-card-actions">
+        {draftCount > 1 && (
+          <span className="template-exercise-actions">
+            <button
+              type="button"
+              className="order-button"
+              aria-label={`Move ${mesocycle.name} up`}
+              disabled={index === 0}
+              onClick={() => onMove(mesocycle, index)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="order-button"
+              aria-label={`Move ${mesocycle.name} down`}
+              disabled={index === draftCount - 1}
+              onClick={() => onMove(mesocycle, index + 2)}
+            >
+              ↓
+            </button>
+          </span>
+        )}
+        <ConfirmButton
+          label="Delete draft"
+          message={`Delete the draft "${mesocycle.name}"? Its training days and plans are erased. This can't be undone.`}
+          confirmLabel="Delete draft"
+          cancelLabel="Keep it"
+          onConfirm={() => onDelete(mesocycle)}
+        />
+      </div>
     </div>
   );
 }
@@ -29,11 +84,13 @@ export function HomePage({
   onOpenSession,
   onCreateMesocycle,
   onEditMesocycle,
+  onViewMesocycle,
   onOpenExerciseLibrary,
 }: {
   onOpenSession: (sessionId: number) => void;
   onCreateMesocycle: () => void;
   onEditMesocycle: (mesocycleId: number) => void;
+  onViewMesocycle: (mesocycleId: number) => void;
   onOpenExerciseLibrary: () => void;
 }) {
   const { athlete, token, logout } = useAuth();
@@ -41,14 +98,15 @@ export function HomePage({
   const [error, setError] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
 
-  // Re-fetched on mount only — there's no "pull to refresh" yet, and the
-  // workout screen is where session state actually changes, not here.
-  useEffect(() => {
+  function refresh() {
     if (!token) return;
     listMyMesocycles(token)
       .then(setMesocycles)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Something went wrong."));
-  }, [token]);
+      .catch((err) => setError(errorMessage(err)));
+  }
+
+  // Fetched on mount, and again after a draft is moved or deleted here.
+  useEffect(refresh, [token]);
 
   async function handleStart(mesocycle: Mesocycle) {
     if (!token) return;
@@ -58,9 +116,31 @@ export function HomePage({
       const session = await startSession(mesocycle.id, token);
       onOpenSession(session.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorMessage(err));
     } finally {
       setIsStarting(false);
+    }
+  }
+
+  async function handleMove(mesocycle: Mesocycle, newPosition: number) {
+    if (!token) return;
+    setError(null);
+    try {
+      await reorderDraft(mesocycle.id, newPosition, token);
+      refresh();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function handleDelete(mesocycle: Mesocycle) {
+    if (!token) return;
+    setError(null);
+    try {
+      await deleteMesocycle(mesocycle.id, token);
+      refresh();
+    } catch (err) {
+      setError(errorMessage(err));
     }
   }
 
@@ -75,6 +155,7 @@ export function HomePage({
 
   const active = mesocycles?.find((m) => m.status === "active") ?? null;
   const drafts = mesocycles?.filter((m) => m.status === "draft") ?? [];
+  const nextDay = active?.workout_templates.find((t) => t.id === active.next_workout_template_id);
 
   return (
     <div className="home-screen">
@@ -86,9 +167,16 @@ export function HomePage({
       {active ? (
         <div className="mesocycle-card">
           <h2>{active.name}</h2>
-          <p>
-            Week {active.current_week_number} of {active.number_of_weeks}
-          </p>
+          {active.current_day_number !== null && (
+            <p className="position-label">
+              {positionLabel(
+                active.current_week_number,
+                active.current_day_number,
+                active.training_days_per_week
+              )}
+              {nextDay && <span className="card-meta"> · {nextDay.name}</span>}
+            </p>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -104,14 +192,26 @@ export function HomePage({
                 ? "Starting…"
                 : "Start Workout"}
           </button>
+          <button type="button" className="link-button" onClick={() => onViewMesocycle(active.id)}>
+            View mesocycle
+          </button>
         </div>
       ) : (
         mesocycles !== null &&
         drafts.length === 0 && <p>No active mesocycle yet — create one to get started.</p>
       )}
 
-      {drafts.map((draft) => (
-        <DraftCard key={draft.id} mesocycle={draft} onEdit={onEditMesocycle} />
+      {drafts.length > 0 && <h2 className="section-heading">Drafts</h2>}
+      {drafts.map((draft, index) => (
+        <DraftCard
+          key={draft.id}
+          mesocycle={draft}
+          index={index}
+          draftCount={drafts.length}
+          onEdit={onEditMesocycle}
+          onMove={handleMove}
+          onDelete={handleDelete}
+        />
       ))}
 
       <button type="button" onClick={onCreateMesocycle}>

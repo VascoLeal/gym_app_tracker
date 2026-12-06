@@ -43,7 +43,8 @@ function serve(prescribed: PrescribedSet[]) {
       }
       return new Response(
         JSON.stringify({
-          id: 1, mesocycle_id: 1, week_id: 1, workout_template_id: 1,
+          id: 1, mesocycle_id: 1, week_id: 1, week_number: 2, workout_template_id: 1,
+          workout_template_name: "Push A", day_number: 1, training_days_per_week: 3,
           status: "in_progress", started_at: "2026-11-23T10:00:00Z", completed_at: null,
           performed_exercises: [{
             id: 1, template_exercise_id: 1, exercise_id: 1, exercise_name: "Bench Press",
@@ -77,6 +78,14 @@ describe("WorkoutPage", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("says which training day this is and where it sits in the block (D-4)", async () => {
+    serve([prescribedSet(101, 1)]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+
+    expect(await screen.findByRole("heading", { name: "Push A" })).toBeTruthy();
+    expect(screen.getByText("Week 2 · Day 1 of 3")).toBeTruthy();
   });
 
   it("prefills each set's own target weight, not the previous set's values (A1)", async () => {
