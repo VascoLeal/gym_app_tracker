@@ -86,12 +86,14 @@ export function HomePage({
   onEditMesocycle,
   onViewMesocycle,
   onOpenExerciseLibrary,
+  onOpenGymWeights,
 }: {
   onOpenSession: (sessionId: number) => void;
   onCreateMesocycle: () => void;
   onEditMesocycle: (mesocycleId: number) => void;
   onViewMesocycle: (mesocycleId: number) => void;
   onOpenExerciseLibrary: () => void;
+  onOpenGymWeights: () => void;
 }) {
   const { athlete, token, logout } = useAuth();
   const [mesocycles, setMesocycles] = useState<Mesocycle[] | null>(null);
@@ -247,6 +249,10 @@ export function HomePage({
 
       <button type="button" className="link-button" onClick={onOpenExerciseLibrary}>
         Exercise library
+      </button>
+
+      <button type="button" className="link-button" onClick={onOpenGymWeights}>
+        Gym weights
       </button>
 
       <button type="button" className="link-button" onClick={logout}>

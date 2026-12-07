@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { plannedSetLabel, positionLabel, summarizePlannedSets } from "./format";
+import {
+  plannedSetLabel,
+  positionLabel,
+  summarizePlannedSets,
+  tierLabel,
+  weightSample,
+} from "./format";
 
 const straight = (weight: number | null, min = 8, max = 10) => ({
   set_type: "straight_set", tempo: "normal", rep_range_min: min, rep_range_max: max,
@@ -22,5 +28,13 @@ describe("format", () => {
 
   it("states the position without dates", () => {
     expect(positionLabel(3, 2, 4)).toBe("Week 3 · Day 2 of 4");
+  });
+
+  it("words a gym's tier and the weights the server listed for it", () => {
+    expect(tierLabel({ from_weight: 10, step: 2.5 })).toBe("From 10 kg, every 2.5 kg");
+    expect(weightSample([10, 12, 14, null])).toBe("10, 12, 14 …");
+    expect(weightSample([1, 2, 3, null, 9])).toBe("1, 2, 3 … 9");
+    expect(weightSample([1, 3, 5, 7])).toBe("1, 3, 5, 7");
+    expect(weightSample([9])).toBe("9");
   });
 });

@@ -11,6 +11,7 @@ from app.infrastructure import models  # noqa: F401  (registers tables on Base)
 from app.infrastructure import exercise_models  # noqa: F401  (same)
 from app.infrastructure import mesocycle_models  # noqa: F401  (same)
 from app.infrastructure import session_models  # noqa: F401  (same)
+from app.infrastructure import gym_weight_models  # noqa: F401  (same)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.exercises import router as exercises_router
+from app.api.routes.gym_weights import router as gym_weights_router
 from app.api.routes.mesocycles import router as mesocycles_router
 from app.api.routes.sessions import router as sessions_router
 from app.config import get_settings
@@ -21,6 +22,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(exercises_router)
+app.include_router(gym_weights_router)
 app.include_router(mesocycles_router)
 app.include_router(sessions_router)
 

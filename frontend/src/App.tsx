@@ -9,6 +9,7 @@ import { WorkoutPage } from "./pages/WorkoutPage";
 import { MesocycleBuilderPage } from "./pages/MesocycleBuilderPage";
 import { MesocycleViewerPage } from "./pages/MesocycleViewerPage";
 import { ExerciseLibraryPage } from "./pages/ExerciseLibraryPage";
+import { GymWeightsPage } from "./pages/GymWeightsPage";
 import "./App.css";
 
 // Added with the mesocycle builder milestone: that screen has enough of its
@@ -50,6 +51,7 @@ function HomeRoute() {
       onEditMesocycle={(mesocycleId) => navigate(`/mesocycles/${mesocycleId}/edit`)}
       onViewMesocycle={(mesocycleId) => navigate(`/mesocycles/${mesocycleId}`)}
       onOpenExerciseLibrary={() => navigate("/exercise-library")}
+      onOpenGymWeights={() => navigate("/gym-weights")}
     />
   );
 }
@@ -57,6 +59,11 @@ function HomeRoute() {
 function ExerciseLibraryRoute() {
   const navigate = useNavigate();
   return <ExerciseLibraryPage onDone={() => navigate("/home")} />;
+}
+
+function GymWeightsRoute() {
+  const navigate = useNavigate();
+  return <GymWeightsPage onDone={() => navigate("/home")} />;
 }
 
 function WorkoutRoute() {
@@ -165,6 +172,14 @@ function AppContent() {
         element={
           <RequireAuth>
             <ExerciseLibraryRoute />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/gym-weights"
+        element={
+          <RequireAuth>
+            <GymWeightsRoute />
           </RequireAuth>
         }
       />

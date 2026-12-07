@@ -624,3 +624,73 @@ button:disabled {
 .viewer-session-exercise h4 {
   margin: 4px 0;
 }
+
+/* Gym weights (M4b part 1) */
+
+.gym-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+/* index.css only brightens h1 and h2; the equipment name leads its card. */
+.gym-card-header h3 {
+  margin: 0;
+  color: var(--text-h);
+}
+
+.gym-own {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Beats the builder's `.template-card li`, which lays a row out side by side. */
+.template-card .gym-tiers li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.gym-edit,
+.add-tier {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.gym-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Two boxes side by side: from and every. */
+.tier-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.tier-row legend {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.tier-row input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.tier-row .link-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 44px;
+}

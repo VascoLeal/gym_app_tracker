@@ -306,3 +306,30 @@ class WorkoutSessionResponse(BaseModel):
     started_at: datetime
     completed_at: datetime | None
     performed_exercises: list[PerformedExerciseResponse]
+
+
+class GymWeightTierRequest(BaseModel):
+    # Plain numbers: the rules (above zero, steps of at least 0.25 kg, ...)
+    # are checked in app/domain/loading.py, whose messages are written for
+    # the athlete, rather than here.
+    from_weight: float
+    step: float
+
+
+class GymWeightsRequest(BaseModel):
+    tiers: list[GymWeightTierRequest]
+
+
+class GymWeightTierResponse(BaseModel):
+    from_weight: float
+    step: float
+    # The tier's first weights, worked out here so the screen shows exactly
+    # what the engine will use. null marks weights left out ("…"); see
+    # Ladder.tier_sample.
+    sample: list[float | None]
+
+
+class GymWeightsResponse(BaseModel):
+    equipment_name: str
+    is_default: bool
+    tiers: list[GymWeightTierResponse]
