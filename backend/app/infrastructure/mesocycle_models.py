@@ -4,8 +4,8 @@ through SetPrescription.
 
 final_week_strategy (called deload_strategy until 2026-12) is a reference
 table (like set_types/tempos/etc.) because it's genuinely expected to grow:
-strength_test is planned, and the author has mentioned a "prehab" option.
-It was renamed because not every final week is a deload. status is
+strength_test arrived with M4b, and the author has mentioned a "prehab"
+option. It was renamed because not every final week is a deload. status is
 a plain validated string, NOT a reference table: every new status value
 would require new application code to handle its transitions anyway, so
 a table wouldn't buy the same code-free extensibility it does for content
@@ -21,7 +21,8 @@ from app.infrastructure.models import AthleteModel
 
 
 class FinalWeekStrategyModel(Base):
-    """normal / reduced_load / rest: what the mesocycle's last week does."""
+    """normal / reduced_load / rest / strength_test: what the mesocycle's last
+    week does (docs/progression-engine.md §7)."""
 
     __tablename__ = "final_week_strategies"
 
@@ -111,6 +112,14 @@ class ExercisePrescriptionModel(Base):
     )
     week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id", ondelete="CASCADE"))
     notes: Mapped[str] = mapped_column(Text, default="")
+    # Who owns this exercise-week's plan: "athlete", "projected" or "adjusted"
+    # (app/domain/progression.py, Source). The progression engine rewrites
+    # only the weeks it owns. The server default keeps rows inserted by a
+    # version that doesn't know this column the athlete's.
+    source: Mapped[str] = mapped_column(String(20), default="athlete", server_default="athlete")
+    # The engine's explanation of its numbers, in plain words. None for a week
+    # the athlete owns; their own words go in notes.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     template_exercise: Mapped[TemplateExerciseModel] = relationship()
     week: Mapped[WeekModel] = relationship()

@@ -9,11 +9,13 @@ services:
     region: frankfurt
     rootDir: backend
     # The free plan has no pre-deploy command, shell or one-off jobs, so
-    # migrations and the seed run here. The seed is safe to repeat.
+    # migrations, the seed and the progression engine's replan run here. The
+    # seed and the replan are both safe to repeat.
     buildCommand: >-
       uv sync --locked --no-dev
       && uv run --no-sync alembic upgrade head
       && uv run --no-sync python -m app.seed
+      && uv run --no-sync python -m app.replan
     startCommand: uv run --no-sync uvicorn app.api.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     autoDeployTrigger: commit
