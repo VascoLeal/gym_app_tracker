@@ -1,6 +1,6 @@
 # Progression Engine — Design (M4a)
 
-**Status:** signed off on 2026-12-07. The author answered §13's four questions, all as recommended, and agreed with the pushback on D2. Later that day they decided that every exercise keeps a preview, proposed that each athlete sets the weights their own gym has, and confirmed both the preview rule in §5 and the gym weights design in §4. M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here. Part 1 (gym weights, §10) was built the same day; part 2, the engine, is next.
+**Status:** signed off on 2026-12-07. The author answered §13's four questions, all as recommended, and agreed with the pushback on D2. Later that day they decided that every exercise keeps a preview, proposed that each athlete sets the weights their own gym has, and confirmed both the preview rule in §5 and the gym weights design in §4. M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here. Both parts (§10) were built the same day. Points that building part 2 settled are marked *as built*.
 
 The engine writes every week of a mesocycle after week 1. Before any training it **projects** them as a preview. After each completed workout it **adjusts** the next week from what you actually lifted, and re-projects the weeks after that. You can take over any week by editing it; the engine then leaves that week alone and builds the following weeks from it.
 
@@ -170,6 +170,7 @@ Rules 3–7 are today's table. The only change is that each set is judged agains
 | Decrease | One step down from the weight lifted in that set |
 
 - A set with no logged weight uses its target instead.
+- After a swap (rule 1) the workout says nothing about this exercise, so it counts as nothing logged: next week keeps this week's targets. A reduced-load or strength-test week built from it starts from those targets too (as built).
 - The weight is first rounded down onto your gym's ladder (§4). A weight already on it isn't affected.
 - Warm-ups are copied unchanged, as are rep ranges, set count, set types and tempos.
 - When you lifted something other than the target, the reason says so: *"… based on the 90 kg you lifted (target 100 kg)."* When it wasn't on your ladder, the reason says that too: *"… based on the 12.5 kg you lifted, rounded down to 12, the nearest your gym has below it."*
@@ -192,8 +193,8 @@ For the strength test, n is the number of working sets in week L. "Heaviest" goe
 
 - Saving any change to an exercise-week's sets makes that whole exercise-week yours (`athlete`). That includes planning it, or adding, editing or removing a set. Editing only its notes doesn't.
 - The engine never changes a week you own, and the weeks after it are projected from it. Week 1 is always yours.
-- **Reset to auto** hands a week back. The engine recomputes it and every week after it, up to the next week you own. The API arrives in M4b and the button in M4c.
-- Removing a week's whole plan works like Reset to auto for weeks 2 and later. Removing week 1's plan (only possible before it's trained) also removes the engine's weeks for that exercise, since there's nothing left to build from. Weeks you own stay.
+- **Reset to auto** hands a week back. The engine recomputes it and every week after it, up to the next week you own. The API arrives in M4b and the button in M4c. It refuses week 1, which is always yours, and trained weeks; when the engine leaves the week without a plan, as in a rest week, it answers with none (as built).
+- Removing a week's whole plan works like Reset to auto for weeks 2 and later. Removing week 1's plan (only possible before it's trained) also removes the engine's weeks for that exercise, since there's nothing left to build from. The same goes for an exercise whose week 1 was never planned (as built). Weeks you own stay.
 
 ## 9. When it runs, and what it promises
 
@@ -204,6 +205,9 @@ It runs:
 3. **On Reset to auto,** for that exercise, from that week.
 4. **When a draft's length or final week changes,** for every exercise.
 5. **When you change your gym's weights,** for the exercises using that equipment, in your drafts and active mesocycle.
+6. **When a draft's exercise is swapped** for another one, for that slot, since the new one can use other equipment (as built).
+7. **When a library exercise's equipment changes,** for every draft and active mesocycle using it, since its ladder changes (as built).
+8. **On every deploy,** for every draft and active mesocycle (`python -m app.replan`, after the migrations and the seed). It first takes over any week the previous version's engine saved as yours: that version keeps serving while Render builds, and keeps running if the deploy fails (as built).
 
 It promises:
 
@@ -211,6 +215,7 @@ It promises:
 - The same inputs always give the same plan, and running it again changes nothing.
 - Only weights change. Sets, rep ranges, set types and tempos carry forward, except in a strength test week, which halves the working sets.
 - **Plans are updated in place**, so set ids don't change. A workout logged offline (M5) still points at the right sets. A strength test week deletes only the sets it drops.
+- A week with a workout in progress isn't trained yet, so the engine can still change it. Normally only its weights can change then, since that day's earlier weeks are all trained. If a set it drops was already logged, the workout shows that set as an extra set, and nothing is lost (as built).
 
 ## 10. Where the code goes (M4b, in two parts)
 
@@ -241,7 +246,7 @@ M4b is built in two parts. Each is merged and checked on your phone on its own. 
   - One card is edited at a time, so opening another can't lose unsaved changes.
 - **Today's engine isn't changed.** Part 2 replaces it, so your settings take effect then; wiring them into the old engine would be thrown away. Until then, the screen says the engine starts using them in its next update, and part 2 removes that line.
 
-### Part 2: the engine
+### Part 2: the engine (built 2026-12-07)
 
 - `backend/app/domain/progression.py`: the decision, projection, final-week rules and the walk (§3), on plain data with no database. That's what lets the unit tests below run without one (constitution §3). `decide_progression()` moves here.
 - `backend/app/application/progression_service.py`: loads an exercise's weeks, its workouts and your ladder for its equipment, runs the walk, and writes the result in place. Saving or resetting your gym's weights reruns it (§9).
@@ -254,6 +259,7 @@ M4b is built in two parts. Each is merged and checked on your phone on its own. 
 - **API:** source and reason on every prescription, and a new `POST /exercise-prescriptions/{id}/reset`.
 - **App, in M4b:**
   - "Strength test" joins the Final week list.
+  - After you save a week, the planning screen fetches that week and every week after it, since the engine has just rebuilt them (as built).
   - The "Copy week 1 to all still-unplanned weeks" button goes. The engine now fills those weeks, and the copies would become weeks you own, which would block it. That reverses the 2026-09-15 copy-forward decision, which M4b will log.
   - Everything else in the planning screens is M4c.
 
@@ -353,7 +359,7 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
 - **I1.** Completing a workout regenerates only that day's exercises, in the same transaction. If the engine raises, the workout stays in progress and nothing is written.
 - **I2.** Set ids of regenerated weeks don't change. A strength test week deletes only its surplus sets.
 - **I3.** Saving any set of a week makes that exercise-week `athlete`; editing only its notes doesn't.
-- **I4.** Reset to auto is owner-only (404 for anyone else), refuses trained weeks (409), and returns the recomputed week.
+- **I4.** Reset to auto is owner-only (404 for anyone else), refuses week 1 and trained weeks (409), and returns the recomputed week.
 - **I5.** Prescriptions in API responses carry source and reason.
 - **I6.** On a draft, saving week 1 projects weeks 2 to N immediately.
 - **I7. A2 regression:** a mesocycle whose later weeks already exist still adjusts after a workout.
@@ -363,7 +369,8 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
   - week 1, trained weeks and finished mesocycles stay `athlete`;
   - drafts' RPE targets are recomputed, while started mesocycles keep theirs;
   - `strength_test` exists after the seed;
-  - the replan step recomputes the projected weeks, and a second run changes nothing.
+  - the replan step recomputes the projected weeks, and a second run changes nothing;
+  - the replan step takes over weeks the previous version's engine wrote after the migration (as built).
 - **I9.** An abandoned workout regenerates nothing.
 - **I10. Gym weights are per athlete** (part 1): each athlete reads and changes only their own, from the login token, and one athlete's settings never change another's numbers.
 - **I11. Saving gym weights** (part 1): invalid tiers are a 422, and going back to the default removes the athlete's rows for that equipment.

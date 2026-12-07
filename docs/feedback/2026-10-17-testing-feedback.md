@@ -52,12 +52,13 @@ Original point numbers from the author's raw list are given as (#n).
 - **Suspected cause:** Somewhere the code assumes one weight per exercise rather than one per set, either in the prefill logic or in how recommendations are stored. Check whether the progression engine shares this assumption.
 - **Acceptance:** A pyramid prescription prefills every set correctly. A test covers this.
 
-**A2. Progression engine doesn't produce future-week targets (#15).** ☐
+**A2. Progression engine doesn't produce future-week targets (#15).** ☑
 
 - **Observed:** The author filled every week's prescriptions manually. After completing sessions, future weeks were not adjusted, and adjusted targets didn't appear on the workout page.
 - **Suspected cause:** Per the brief, the engine skips generation when a prescription already exists for that slot and week. Manually filling every week therefore disabled the engine. **Confirm this in code before relying on it.**
 - **Resolution:** The redesign in section F supersedes this. Confirm the root cause first anyway, so the redesign doesn't inherit the same flaw.
 - **Confirmed 2026-12-07:** the engine skips any week that already has a plan. See [`progression-engine.md`](../progression-engine.md) §1 for this and the engine's other flaws.
+- **Fixed 2026-12-07 (M4b part 2):** the new engine owns the weeks it writes and leaves only yours alone. Test I7 fails if a mesocycle whose later weeks already exist stops adjusting.
 
 **A3. Exercise form exposes set types, tempos and rep range (#2, #3).** ☑
 
@@ -159,7 +160,7 @@ Original point numbers from the author's raw list are given as (#n).
 
 _Do a design pass first. Show the author the rule table and the test-case list before writing engine code._
 
-**F1. Projection (D1, D2).** ☐
+**F1. Projection (D1, D2).** ☑ Built 2026-12-07, with D2 as amended in [`progression-engine.md`](../progression-engine.md) §5: about 5% a week, never more than one step.
 
 - From week 1, each later normal week = previous week + 1 equipment step for every working set (D4), using the same rep range, set count, set type and tempo.
 - Warm-up sets carry forward unchanged, as already decided.
@@ -171,7 +172,7 @@ _Do a design pass first. Show the author the rule table and the test-case list b
   - `rest`: nothing generated.
 - Projection runs whenever week 1 (or an anchoring manual week) changes, including on drafts.
 
-**F2. Adjustment after a session (D3).** ☐
+**F2. Adjustment after a session (D3).** ☑
 
 - When a session completes, apply the **existing decision rule table** for each exercise performed. The table itself is unchanged:
   - missed the bottom of the rep range → −1 step;
@@ -184,14 +185,14 @@ _Do a design pass first. Show the author the rule table and the test-case list b
 - Add a source field with the values `athlete` / `projected` / `adjusted`. _Proposed:_ track the source at the **exercise prescription (slot + week)** level rather than per set. Editing any set of an exercise-week marks that whole exercise-week manual. Per-set tracking would let the engine rewrite sets 1 and 3 around a manually edited set 2, which is confusing. See Q4.
 - Weeks with a completed session stay locked if proven useful. Not yet decided.
 
-**F3. Explanations.** ☐
+**F3. Explanations.** ◐ Every engine week stores its reason (M4b); showing them on the workout page and in the viewer is E1, in M4c.
 
 - Every engine-generated prescription stores a plain-language reason. Examples:
   - "Projected: +1 step from week 2. Preview only; it updates after your sessions."
   - "Increased: you hit the top of the rep range at RPE 8 on all working sets."
 - These reasons are shown on the workout page and in the viewer.
 
-**F4. Tests.** ☐
+**F4. Tests.** ☑
 Unit-test the engine without a database, covering at least:
 
 - projection over 4, 8 and 12 weeks for each equipment type, including the dumbbell tier crossing 10 kg;
@@ -206,7 +207,7 @@ Unit-test the engine without a database, covering at least:
 
 ### G. Final week strategy and block transitions
 
-**G1. `strength_test` final week (#6, D5).** ☐
+**G1. `strength_test` final week (#6, D5).** ☑
 
 - Add `strength_test` as a new value in the existing deload/final-week strategy table. It replaces the last week, using the same placement logic as the other strategies.
 - **Sets:** `ceil(working sets of the last normal week / 2)` per exercise. Warm-up sets are kept unchanged.
@@ -285,7 +286,7 @@ _Approved by the author, 2026-11-06. One milestone per session, each independent
 | ☑ | M2 | Exercise library | Verified on the author's phone after merging (2026-12-06). A3 and B1: coarse muscles, `parent_muscle_id`, remove supported set types and tempos, update the seed data; explicit edit to `constitution.md` §3. Also: the app is called "Mesocycle Tracker" everywhere visible. |
 | ☑ | M3 | Lifecycle and navigation | Done 2026-12-07. The author's phone check found finished mesocycles vanishing from Home, so Home gained a History list that opens them in the read-only viewer (see the brief's decisions log). D-2 is read-only and D-3 has Stop and Delete; their editing and Restart parts are in M4c and M6. Rest of C1, including creating with no days and moving to the draft's URL so a refresh keeps it; rename to `final_week_strategy` and `normal`; D-1; read-only D-2 with a new sessions endpoint; D-3 Stop and Delete, which also close any open session; D-4; start guards (Q3). Lock fixes: lock per slot + week once that session is completed, and apply the shape-edit decision. |
 | ☑ | M4a | Engine design pass | Signed off 2026-12-07. Written in [`progression-engine.md`](../progression-engine.md) the same day. The author answered its four questions, all as recommended, then decided that every exercise keeps a preview and proposed per-athlete gym weights, and confirmed both the preview rule that answers the D2 pushback and the gym weights design. Rule table and test-case list only, for the author's sign-off. No engine code. |
-| ◐ | M4b | Engine | Two parts, each merged and checked on its own (agreed 2026-12-07). **Part 1, gym weights:** built 2026-12-07; the author's phone check is still to do. Each athlete sets the weights their gym has, per equipment type, on a new screen; today's table is the default. **Part 2, the engine:** A2; F1–F4; G1, including `strength_test` in the Final week options; per-set logic; `source` and `reason` columns; hold on partial sessions; dumbbell steps that land on every loadable weight; run the engine in the same transaction as session completion. Regenerate prescriptions by updating rows in place, so IDs stay stable for offline logs. |
+| ◐ | M4b | Engine | Two parts, each merged and checked on its own (agreed 2026-12-07). Both built 2026-12-07; the author's phone check of both is still to do. **Part 1, gym weights:** merged. Each athlete sets the weights their gym has, per equipment type, on a new screen; today's table is the default. **Part 2, the engine:** A2; F1–F4; G1, including `strength_test` in the Final week options; F3's reasons stored (shown in M4c); per-set logic; `source` and `reason` columns; hold on partial sessions; dumbbell steps that land on every loadable weight; run the engine in the same transaction as session completion. Regenerate prescriptions by updating rows in place, so IDs stay stable for offline logs. |
 | ☐ | M4c | Planning UI | C3; C4; editable D-2 with "Reset to auto"; E1 reasons. |
 | ☐ | M5 | Offline | Dexie queue and triggered sync, per `project-brief.md` §2. May take two sessions. |
 | ☐ | M6 | Block transitions | G2; G3; D-3 Restart. |
