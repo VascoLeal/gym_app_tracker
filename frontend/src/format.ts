@@ -80,3 +80,19 @@ export function summarizePlannedSets(sets: PlannedSet[]): string {
   }
   return groups.map((g) => (g.count > 1 ? `${g.count} sets of ${g.label}` : g.label)).join(", ");
 }
+
+// One tier of a gym's weights: "From 10 kg, every 2 kg". Which weights that
+// gives is the server's job; see weightSample.
+export function tierLabel(tier: { from_weight: number; step: number }): string {
+  return `From ${tier.from_weight} kg, every ${tier.step} kg`;
+}
+
+// A tier's first weights as the server listed them, where null marks weights
+// left out: "10, 12, 14 …" or "1, 2, 3 … 9".
+export function weightSample(sample: (number | null)[]): string {
+  return sample.reduce<string>((text, weight, index) => {
+    if (weight === null) return `${text} …`;
+    if (index === 0) return `${weight}`;
+    return sample[index - 1] === null ? `${text} ${weight}` : `${text}, ${weight}`;
+  }, "");
+}

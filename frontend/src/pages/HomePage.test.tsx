@@ -53,6 +53,7 @@ function renderHome(overrides: Partial<Parameters<typeof HomePage>[0]> = {}) {
       onEditMesocycle={() => {}}
       onViewMesocycle={() => {}}
       onOpenExerciseLibrary={() => {}}
+      onOpenGymWeights={() => {}}
       {...overrides}
     />
   );
@@ -145,5 +146,14 @@ describe("HomePage", () => {
 
     await screen.findByText("Block A");
     expect(screen.queryByRole("heading", { name: "History" })).toBeNull();
+  });
+
+  it("opens the gym weights screen", async () => {
+    serve([ACTIVE]);
+    const onOpenGymWeights = vi.fn();
+    renderHome({ onOpenGymWeights });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Gym weights" }));
+    expect(onOpenGymWeights).toHaveBeenCalled();
   });
 });
