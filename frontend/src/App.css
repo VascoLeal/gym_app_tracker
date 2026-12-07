@@ -549,6 +549,22 @@ button:disabled {
   border-top: 1px solid var(--border);
 }
 
+/* Home's history list: one card, one tappable row per finished mesocycle. */
+.history-card {
+  gap: 0;
+  padding: 8px 20px;
+  text-align: left;
+}
+
+.history-row {
+  min-height: 56px;
+  border-top: 1px solid var(--border);
+}
+
+.history-row:first-child {
+  border-top: none;
+}
+
 /* Mesocycle viewer */
 
 .disclosure {

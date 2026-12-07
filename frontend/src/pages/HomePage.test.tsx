@@ -115,4 +115,35 @@ describe("HomePage", () => {
       ])
     );
   });
+
+  it("lists completed and stopped mesocycles under History and opens them", async () => {
+    serve([
+      ACTIVE,
+      mesocycle(2, "Block A"),
+      mesocycle(9, "Winter Block", { status: "abandoned", sessions_completed: 5 }),
+      mesocycle(8, "Autumn Block", { status: "completed", sessions_completed: 1 }),
+    ]);
+    const onViewMesocycle = vi.fn();
+    renderHome({ onViewMesocycle });
+
+    await screen.findByRole("heading", { name: "History" });
+    const stopped = screen.getByRole("button", { name: /Winter Block/ });
+    expect(stopped.textContent).toContain("Stopped · 6 weeks · 5 workouts done");
+    expect(screen.getByRole("button", { name: /Autumn Block/ }).textContent).toContain(
+      "Completed · 6 weeks · 1 workout done"
+    );
+    // Finished mesocycles are history: no workout to start, no planning.
+    expect(screen.getAllByRole("button", { name: /Start Workout/ })).toHaveLength(1);
+
+    fireEvent.click(stopped);
+    expect(onViewMesocycle).toHaveBeenCalledWith(9);
+  });
+
+  it("shows no History heading while nothing has finished", async () => {
+    serve([ACTIVE, mesocycle(2, "Block A")]);
+    renderHome();
+
+    await screen.findByText("Block A");
+    expect(screen.queryByRole("heading", { name: "History" })).toBeNull();
+  });
 });
