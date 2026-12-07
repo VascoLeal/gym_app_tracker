@@ -1,6 +1,6 @@
 # Progression Engine — Design (M4a)
 
-**Status:** on 2026-12-07 the author answered §13's four questions, all as recommended, and agreed with the pushback on D2. Later that day they decided that every exercise keeps a preview, and proposed that each athlete sets the weights their own gym has. Two things need confirming: the preview rule in §5, now worked through week by week, and the gym weights design in §4. Once both are confirmed, M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here.
+**Status:** signed off on 2026-12-07. The author answered §13's four questions, all as recommended, and agreed with the pushback on D2. Later that day they decided that every exercise keeps a preview, proposed that each athlete sets the weights their own gym has, and confirmed both the preview rule in §5 and the gym weights design in §4. M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here. Part 1 (gym weights, §10) was built the same day; part 2, the engine, is next.
 
 The engine writes every week of a mesocycle after week 1. Before any training it **projects** them as a preview. After each completed workout it **adjusts** the next week from what you actually lifted, and re-projects the weeks after that. You can take over any week by editing it; the engine then leaves that week alone and builds the following weeks from it.
 
@@ -43,7 +43,7 @@ The engine only ever writes weeks after the last trained week. It reruns the who
 
 ## 4. Your gym's weights
 
-**Proposed 2026-12-07, to confirm (your idea).** The weights the engine can choose become a setting for each athlete, because gyms differ:
+**Decided 2026-12-07 (your idea).** The weights the engine can choose become a setting for each athlete, because gyms differ:
 - Your new gym has 1.25 kg plates, dumbbells every 2 kg above 10 kg, and finer cable steps.
 - Your old gym and your friend's go up in 2.5 kg.
 
@@ -77,7 +77,7 @@ Your new gym would be set like this, for example:
 - **No weight stays no weight.** If a set's target is blank and nothing was logged, the engine leaves it blank. Bodyweight work progresses in reps, which you choose.
 - **Changing your gym's weights reruns the walk** (§9) for the exercises using that equipment. Weeks the engine owns move onto the new ladder; trained weeks and weeks you own keep their numbers.
 
-**Kept small on purpose (recommended):**
+**Kept small on purpose (agreed 2026-12-07):**
 - **One gym per athlete.** At another gym, log what you lifted; the engine rounds it onto your own gym's weights. Saved gyms to switch between can come later, if training elsewhere becomes regular.
 - **One ladder per type of equipment, not per machine.** If one machine's stack differs from the rest, log what you lifted and it rounds the same way. Per-exercise ladders can come later if one exercise keeps getting weights its machine doesn't have.
 - **Tiers rather than a list of every weight.** They're quicker to type on a phone, and two tiers describe every gym mentioned so far. A gap in a rack, such as no 13 kg pair, can't be described; you log what you lifted.
@@ -90,7 +90,7 @@ D2 said one step a week. On 2026-12-07 you agreed that this makes absurd preview
 - No preview would stop guiding you through the block.
 - A flat preview for isolation exercises would leave some that deserve guidance without it.
 
-**Proposed rule, to confirm.** Each week the preview adds 5% of the starting weight to a running total. It shows the heaviest weight your gym has that isn't above that total, and it never moves more than one step a week.
+**The rule (confirmed 2026-12-07).** Each week the preview adds 5% of the starting weight to a running total. It shows the heaviest weight your gym has that isn't above that total, and it never moves more than one step a week.
 
 - **The starting weight** is the heaviest working set of the last week the engine didn't project: week 1, a week you own, or the week right after a workout. The running total restarts from there.
 - **All working sets move together** by the same number of steps as the heaviest one, so a pyramid stays a pyramid.
@@ -125,7 +125,7 @@ So the percentage can only slow a preview down; it never pushes it past one step
 - The new gym has barbells every 2.5 kg, and dumbbells every 1 kg to 10 kg, then every 2 kg.
 - The new gym's cable at 1.25 kg is a guess at "more granular", for illustration.
 
-| Exercise | Start (kg) | D2 (one step a week), old gym | Proposed, old gym | Proposed, new gym |
+| Exercise | Start (kg) | D2 (one step a week), old gym | The rule, old gym | The rule, new gym |
 |---|---|---|---|---|
 | Bench press (barbell) | 100 | 105, 110 … 135 | the same | 102.5, 105, 107.5, 110, 112.5, 115, 117.5 |
 | Bench press (barbell) | 200 | 205, 210 … 235 | the same | 202.5, 205 … 217.5 |
@@ -216,19 +216,30 @@ It promises:
 
 M4b is built in two parts. Each is merged and checked on your phone on its own. The ladder is the engine's lowest layer, so it comes first: the engine is then built on your real settings rather than rewired for them later.
 
-### Part 1: your gym's weights
+### Part 1: your gym's weights (built 2026-12-07)
 
-- **`backend/app/domain/loading.py`:** ladders built from tiers, the defaults, stepping, rounding down onto a ladder, and halving. Pure functions with exact decimal arithmetic.
+- **`backend/app/domain/loading.py`:** ladders built from tiers, the defaults, and the moves the engine needs, all with exact decimal arithmetic:
+  - `round_down` (a hold), `step_up` (an increase) and `step_down` (a decrease);
+  - `nearest` and `half`, for a reduced-load week;
+  - `tier_sample`, each tier's first weights for the screen.
 - **Data:** a new table, `gym_weight_tiers`, holding athlete, equipment, from weight and step, as exact decimals. An equipment type with no rows uses its default. The migration only creates the table, so no existing data changes.
-- **Validation:** 1 to 4 tiers, every number above zero, steps of at least 0.25 kg, and each tier starting above the one before.
+- **Validation:**
+  - 1 to 4 tiers;
+  - every number above zero, at most 1000 kg, and with at most 2 decimal places;
+  - steps of at least 0.25 kg;
+  - each tier starting above the one before.
+
+  The messages are written for you, and the screen shows them as they are.
 - **API, for the logged-in athlete only:**
-  - `GET /gym-weights` lists every equipment type with its tiers, whether it's the default, and the first weights it gives.
-  - `PUT /gym-weights/{equipment}` saves tiers.
+  - `GET /gym-weights` lists every equipment type with its tiers, whether it's the default, and each tier's first weights, with gaps marked: 1, 2, 3 … 9, then 10, 12, 14 ….
+  - `PUT /gym-weights/{equipment}` saves tiers, replacing all of that equipment's tiers at once.
   - `DELETE /gym-weights/{equipment}` goes back to the default.
 - **App:** a "Gym weights" screen, opened from Home.
   - Each equipment type shows its ladder in words and its first weights, worked out by the server, so you can check them against your gym.
-  - Tap one to edit its tiers, or go back to the default.
-- **Today's engine isn't changed.** Part 2 replaces it, so your settings take effect then; wiring them into the old engine would be thrown away.
+  - Tap Edit to change its tiers. The boxes take a comma or a point as the decimal mark (1,25 or 1.25).
+  - "Use the default" asks first.
+  - One card is edited at a time, so opening another can't lose unsaved changes.
+- **Today's engine isn't changed.** Part 2 replaces it, so your settings take effect then; wiring them into the old engine would be thrown away. Until then, the screen says the engine starts using them in its next update, and part 2 removes that line.
 
 ### Part 2: the engine
 
@@ -278,7 +289,7 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
   - 102 on the default barbell ladder: a hold gives 100, an increase 105, a decrease 95;
   - 12.5 dumbbells on the new gym's ladder: a hold gives 12, an increase 14, a decrease 10.
 - **L9. Tiers that don't line up:** from 1 kg every 2 kg, then from 10 kg every 5 kg, gives 1, 3, 5, 7, 9, 10, 15.
-- **L10. Validation:** refused are no tiers, more than 4, a number of zero or below, a step under 0.25 kg, and tiers out of order.
+- **L10. Validation:** refused are no tiers, more than 4, a number of zero or below, one over 1000 kg, one with more than 2 decimal places, one that isn't a number, a step under 0.25 kg, and tiers out of order.
 
 **Target RPE**
 - **R1. Halves round up:** 8 weeks with a reduced-load final week ramp 7, 8, 8, 9, 9, 10, 10, then nothing for the deload week; 5 weeks with a strength test ramp 7, 8, 9, 9, 10.
@@ -372,10 +383,10 @@ Later the same day you decided:
 
 5. **Every exercise keeps a preview, isolation exercises included** (§5). Both alternatives are dropped.
 
-You also proposed that each athlete sets the weights their gym has. That's designed in §4 and planned as the first part of M4b (§10).
+You also proposed that each athlete sets the weights their gym has. That's designed in §4 and built as the first part of M4b (§10).
 
-**To confirm:**
-- **The preview rule in §5,** now worked through week by week. The cap covers your 200 kg concern: a preview moves at most one step a week, so with 5 kg steps 200 kg goes to 205 then 210, never 210 then 220.
+**Confirmed the same day, which signed off M4a:**
+- **The preview rule in §5,** worked through week by week. The cap covers your 200 kg concern: a preview moves at most one step a week, so with 5 kg steps 200 kg goes to 205 then 210, never 210 then 220.
 - **Your gym's weights (§4):**
   - tiers per equipment type, with today's table as the default;
   - every weight the engine works out is on your ladder, with weights off it rounded down first;
