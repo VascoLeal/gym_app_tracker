@@ -13,6 +13,19 @@ export function finalWeekLabel(strategy: string): string {
   return FINAL_WEEK_LABELS[strategy] ?? strategy;
 }
 
+// The server calls a stopped mesocycle "abandoned"; the app's button says
+// Stop, so the app calls it Stopped.
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
+  active: "Active",
+  completed: "Completed",
+  abandoned: "Stopped",
+};
+
+export function statusLabel(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
 export function repRangeLabel(min: number, max: number): string {
   return min === max ? `${min}` : `${min}–${max}`;
 }

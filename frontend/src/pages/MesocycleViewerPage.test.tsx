@@ -59,7 +59,7 @@ const SESSION_30 = {
   }],
 };
 
-function serve() {
+function serve(mesocycleOverrides: Record<string, unknown> = {}) {
   const writes: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal(
     "fetch",
@@ -69,7 +69,7 @@ function serve() {
         return new Response(null, { status: 204 });
       }
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-      if (url.endsWith("/mesocycles/5")) return json(MESOCYCLE);
+      if (url.endsWith("/mesocycles/5")) return json({ ...MESOCYCLE, ...mesocycleOverrides });
       if (url.endsWith("/mesocycles/5/sessions")) return json(SESSIONS);
       if (url.endsWith("/weeks/101/prescriptions")) return json(WEEK_1_PLANS);
       if (url.includes("/weeks/")) return json([]);
@@ -149,5 +149,28 @@ describe("MesocycleViewerPage", () => {
         { method: "POST", url: expect.stringContaining("/mesocycles/5/stop"), body: { keep_as_history: false } },
       ])
     );
+  });
+
+  it("shows a stopped mesocycle read-only, and Delete removes it for good", async () => {
+    const writes = serve({ status: "abandoned", in_progress_session_id: null });
+    const onDone = vi.fn();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={onDone} />);
+
+    expect(await screen.findByText(/Final week: Reduced load \(deload\) · Stopped/)).toBeTruthy();
+    // No "where you are" or "this week" once it's over, and nothing to stop.
+    expect(screen.queryByText("Week 1 · Day 2 of 2")).toBeNull();
+    expect(screen.queryByText(/^Week 1: /)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop mesocycle" })).toBeNull();
+    // Its plan and workouts are still there to look back on.
+    fireEvent.click(screen.getByRole("button", { name: /Bench Press/ }));
+    expect(screen.getByText("Week 1 · RPE 7")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Week 1 · Day \d of 2/ })).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete mesocycle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(writes).toEqual([
+      { method: "DELETE", url: expect.stringContaining("/mesocycles/5"), body: null },
+    ]);
   });
 });

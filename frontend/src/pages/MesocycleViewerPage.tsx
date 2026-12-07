@@ -19,6 +19,7 @@ import {
   describeTarget,
   finalWeekLabel,
   positionLabel,
+  statusLabel,
   summarizePlannedSets,
 } from "../format";
 
@@ -32,8 +33,9 @@ function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "Something went wrong.";
 }
 
-// One exercise's plan, week by week. Closed, it shows the current week only,
-// so a 12-week block stays short on a phone.
+// One exercise's plan, week by week. Closed, an active mesocycle shows the
+// current week only, so a 12-week block stays short on a phone. A finished
+// one has no current week, so it shows just the name until opened.
 function ExercisePlan({
   slot,
   mesocycle,
@@ -46,7 +48,9 @@ function ExercisePlan({
   const [isOpen, setIsOpen] = useState(false);
   const weeks = mesocycle.weeks.slice().sort((a, b) => a.week_number - b.week_number);
   const currentWeek =
-    weeks.find((w) => w.week_number === mesocycle.current_week_number) ?? weeks[0];
+    mesocycle.status === "active"
+      ? (weeks.find((w) => w.week_number === mesocycle.current_week_number) ?? weeks[0])
+      : null;
 
   function planFor(weekId: number): string {
     const plan = byWeek[weekId]?.find((p) => p.template_exercise_id === slot.id);
@@ -63,7 +67,7 @@ function ExercisePlan({
         onClick={() => setIsOpen(!isOpen)}
       >
         <span className="set-label">{slot.exercise_name}</span>
-        {!isOpen && (
+        {!isOpen && currentWeek && (
           <span className="set-target">
             Week {currentWeek.week_number}: {planFor(currentWeek.id)}
           </span>
@@ -74,7 +78,7 @@ function ExercisePlan({
           {weeks.map((week) => (
             <li
               key={week.id}
-              className={week.id === currentWeek.id ? "viewer-week-current" : undefined}
+              className={week.id === currentWeek?.id ? "viewer-week-current" : undefined}
             >
               <span className="viewer-week-label">
                 Week {week.week_number}
@@ -165,9 +169,9 @@ function SessionRow({ summary, token }: { summary: SessionSummary; token: string
 }
 
 // Read-only view of a mesocycle: where you are, the plan for every week,
-// and every workout so far. Home opens it for the active mesocycle (decided
-// 2026-11-06, Q7); nothing here assumes that, so finished ones can use it
-// later. Editing future weeks from here comes with the engine (M4c).
+// and every workout so far. Home opens it for the active mesocycle and for
+// finished ones in History (completed or stopped). Editing future weeks from
+// here comes with the engine (M4c).
 export function MesocycleViewerPage({
   mesocycleId,
   onDone,
@@ -261,7 +265,7 @@ export function MesocycleViewerPage({
       )}
       <p className="card-meta">
         {mesocycle.number_of_weeks} weeks · Final week:{" "}
-        {finalWeekLabel(mesocycle.final_week_strategy)} · {mesocycle.status}
+        {finalWeekLabel(mesocycle.final_week_strategy)} · {statusLabel(mesocycle.status)}
       </p>
       {error && <p className="auth-error">{error}</p>}
 

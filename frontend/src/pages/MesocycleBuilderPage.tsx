@@ -15,7 +15,7 @@ import {
 } from "../api/mesocycles";
 import { ExercisePicker } from "../components/ExercisePicker";
 import { FINAL_WEEK_STRATEGIES } from "../constants";
-import { finalWeekLabel } from "../format";
+import { finalWeekLabel, statusLabel } from "../format";
 import { PrescriptionsSection } from "./PrescriptionsSection";
 
 // A plain <select> for adding one more exercise to an already-created
@@ -416,7 +416,7 @@ export function MesocycleBuilderPage({
       <h1>{mesocycle.name}</h1>
       <p className="card-meta">
         {mesocycle.number_of_weeks} weeks · Final week:{" "}
-        {finalWeekLabel(mesocycle.final_week_strategy)} · {mesocycle.status}
+        {finalWeekLabel(mesocycle.final_week_strategy)} · {statusLabel(mesocycle.status)}
       </p>
       {error && <p className="auth-error">{error}</p>}
 

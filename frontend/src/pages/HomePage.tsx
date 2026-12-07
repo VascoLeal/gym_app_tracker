@@ -9,7 +9,7 @@ import {
 } from "../api/mesocycles";
 import { startSession } from "../api/sessions";
 import { ConfirmButton } from "../components/ConfirmButton";
-import { finalWeekLabel, positionLabel } from "../format";
+import { finalWeekLabel, positionLabel, statusLabel } from "../format";
 
 function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "Something went wrong.";
@@ -155,6 +155,11 @@ export function HomePage({
 
   const active = mesocycles?.find((m) => m.status === "active") ?? null;
   const drafts = mesocycles?.filter((m) => m.status === "draft") ?? [];
+  // Completed and stopped mesocycles, newest first as the server lists them.
+  // Without this list a stopped mesocycle simply vanished, so "keep as
+  // history" and "delete" looked the same.
+  const finished =
+    mesocycles?.filter((m) => m.status === "completed" || m.status === "abandoned") ?? [];
   const nextDay = active?.workout_templates.find((t) => t.id === active.next_workout_template_id);
 
   return (
@@ -217,6 +222,28 @@ export function HomePage({
       <button type="button" onClick={onCreateMesocycle}>
         New mesocycle
       </button>
+
+      {finished.length > 0 && (
+        <>
+          <h2 className="section-heading">History</h2>
+          <div className="mesocycle-card history-card">
+            {finished.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className="disclosure history-row"
+                onClick={() => onViewMesocycle(m.id)}
+              >
+                <span className="set-label">{m.name}</span>
+                <span className="set-target">
+                  {statusLabel(m.status)} · {m.number_of_weeks} weeks · {m.sessions_completed}{" "}
+                  workout{m.sessions_completed === 1 ? "" : "s"} done
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       <button type="button" className="link-button" onClick={onOpenExerciseLibrary}>
         Exercise library
