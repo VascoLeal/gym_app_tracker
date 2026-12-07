@@ -1,6 +1,6 @@
 # Progression Engine — Design (M4a)
 
-**Status:** draft for the author's sign-off, 2026-12-07. No engine code is written until it is signed off (see [the plan](feedback/2026-10-17-testing-feedback.md), §4). M4b then builds exactly this, and later changes to the engine's rules start here.
+**Status:** on 2026-12-07 the author answered §13's four questions, all as recommended, and agreed with the pushback on D2. One item still needs confirming: the preview rule in §5. Once it's confirmed, M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here.
 
 The engine writes every week of a mesocycle after week 1. Before any training it **projects** them as a preview. After each completed workout it **adjusts** the next week from what you actually lifted, and re-projects the weeks after that. You can take over any week by editing it; the engine then leaves that week alone and builds the following weeks from it.
 
@@ -59,12 +59,36 @@ The step sizes are today's, as D2 says; only the rules for moving between them c
 
 ## 5. Before a workout: projection (D2, F1)
 
-A normal week after an untrained week has every working set **one step up** from the week before. Warm-ups, rep ranges, set count, set types and tempos are copied unchanged. Reason shown: *"Projected: one step up from week 2. A preview; it updates after your workouts."*
+A projected week copies the week before it: warm-ups, rep ranges, set count, set types and tempos stay the same. Only the working sets' weights can change, and they move together, one loadable step at a time, so a pyramid stays a pyramid (D4).
 
-- 4 weeks, barbell, 3 × 100 kg in week 1 → weeks 2–4 at 105, 110, 115.
-- A pyramid moves every working set by one step (D4): 60/70/80 → 65/75/85 → 70/80/90.
+D2 said one step a week. On 2026-12-07 you agreed that this makes absurd previews on light lifts: a 7.5 kg cable lateral raise would be previewed at 25 kg by week 8. **Proposed rule, to confirm:**
 
-⚠️ **Pushback, not a reversal of D2.** One step a week compounds fast on light lifts: a cable lateral raise at 7.5 kg is projected to 10, 12.5 and 15 kg by week 4, double the start. It only affects the preview. Real targets move one week at a time and only on evidence (§6). D2 stays as decided; say if you'd rather project a smaller amount for light isolation work.
+- The preview grows the heaviest working set by **about 5% a week**. It counts from the last week the engine didn't project: week 1, a week you own, or the week right after a workout.
+- A projected week goes one step above the week before only once that growth has reached the next loadable weight. Until then, it repeats the week before.
+- It never moves more than one step a week, so the main lifts preview exactly as D2 says.
+
+| Exercise | Start (kg) | D2 as decided (one step a week), weeks 2–8 | Proposed, weeks 2–8 |
+|---|---|---|---|
+| Bench press (barbell) | 100 | 105, 110, 115, 120, 125, 130, 135 | the same |
+| Leg press (machine) | 200 | 205, 210, 215, 220, 225, 230, 235 | the same: one step a week at most |
+| Overhead press (barbell) | 50 | 55, 60, 65, 70, 75, 80, 85 | 50, 55, 55, 60, 60, 65, 65 |
+| Dumbbell curl | 12.5 | 15, 17.5, 20, 22.5, 25, 27.5, 30 | 12.5, 12.5, 12.5, 15, 15, 15, 15 |
+| Dumbbell lateral raise | 8 | 9, 10, 12.5, 15, 17.5, 20, 22.5 | 8, 8, 9, 9, 10, 10, 10 |
+| Cable lateral raise | 7.5 | 10, 12.5, 15, 17.5, 20, 22.5, 25 | 7.5 for six weeks, then 10 |
+
+Reason shown: *"Projected: about 5% a week, in steps you can load. A preview; it updates after your workouts."*
+
+**Why this shape.**
+- Five percent a week is what one step a week already means on a 100 kg bench, so the main lifts keep D2's preview.
+- Lighter lifts slow down in proportion to how big their steps are, without the engine needing to know whether an exercise counts as isolation.
+- A pyramid follows its heaviest set. A barbell 60/70/80 is previewed as 60/70/80, 65/75/85, 70/80/90 and 75/85/95 over weeks 2–5.
+- The rate is a heuristic: one number, easy to change later.
+
+**Alternatives:**
+- *A flat preview for exercises marked "isolation" in the library.* Simpler, but a light compound like the 50 kg overhead press stays absurd, and a heavy isolation lift never moves.
+- *No preview at all,* with weeks 2+ repeating the last known week until a workout adjusts them. That drops D2's idea of a preview.
+
+You were right that the weeks that matter already understand your reps and RPE. After a workout, the next week only goes up if you hit the top of the rep range at a sensible RPE (§6). The preview is the only part that can't see your reps, which is why it needs its own rule.
 
 ## 6. After a workout: the decision (F2)
 
@@ -72,7 +96,7 @@ The inputs are each working set's logged reps, RPE and weight, compared against 
 
 | # | When | Decision | Reason shown (example) |
 |---|---|---|---|
-| 1 | You did a different exercise in this slot (a swap) | Hold (Question 2) | "Held: you did Incline Bench instead, so these numbers stay." |
+| 1 | You did a different exercise in this slot (a swap) | Hold (decided 2026-12-07) | "Held: you did Incline Bench instead, so these numbers stay." |
 | 2 | Any working set has no reps logged (partial or skipped), even if a logged set missed (settled 2026-11-06) | Hold | "Held: 1 of 3 working sets wasn't logged, so there isn't enough to judge." |
 | 3 | Any working set below the bottom of its range | Decrease | "Decreased: set 3 fell short of 8 reps (7)." |
 | 4 | Every working set at or above the top of its range, and every logged RPE ≤ T + 1 (or no RPE logged) | Increase | "Increased: you hit the top of the rep range on every working set, at up to RPE 8.5 (target 8)." |
@@ -93,7 +117,7 @@ Rules 3–7 are today's table. The only change is that each set is judged agains
 - A set with no logged weight uses its target instead.
 - Warm-ups are copied unchanged, as are rep ranges, set count, set types and tempos.
 - When you lifted something other than the target, the reason says so: *"… based on the 90 kg you lifted (target 100 kg)."*
-- The weeks after that are re-projected one step a week from it (§5), up to the final week.
+- The weeks after that are projected from it (§5), up to the final week.
 - Extra sets you logged beyond the plan are ignored.
 - An exercise with only warm-up sets has nothing to judge, so its weeks are copied unchanged.
 
@@ -102,7 +126,7 @@ Rules 3–7 are today's table. The only change is that each set is judged agains
 | Final week | Before week L is trained | After week L is trained |
 |---|---|---|
 | Normal week | Projected like any other week (§5) | Adjusted like any other week (§6) |
-| Reduced load | Every set, warm-ups included, at half of week L's target, rounded to the ladder | Half of what you lifted in week L (its target where nothing was logged), whatever the decision (Question 3) |
+| Reduced load | Every set, warm-ups included, at half of week L's target, rounded to the ladder | Half of what you lifted in week L (its target where nothing was logged), whatever the decision (decided 2026-12-07) |
 | Rest | No plan: there are no workouts that week | No plan |
 | **Strength test** (new, G1) | Week L's warm-ups unchanged, then its ⌈n/2⌉ heaviest working sets, each one step above week L's target | If week L's decision was a decrease, those sets at the weight you lifted in week L. Otherwise, one step above it (Q5) |
 
@@ -139,7 +163,9 @@ It promises:
 - **Data:**
   - Two new columns: `exercise_prescriptions.source` (`athlete`, `projected` or `adjusted`; default `athlete`) and `exercise_prescriptions.reason` (text).
   - The seed adds `strength_test` to the final-week options.
-  - Migration: rows the old engine wrote (notes starting "Auto-progressed:") become `adjusted`, and their text moves from notes to reason. Everything else follows Question 1.
+  - Migration: rows the old engine wrote (notes starting "Auto-progressed:") become `adjusted`, and their text moves from notes to reason. In drafts and the active mesocycle, every other untrained week 2+ becomes `projected`, so the engine takes it over (decided 2026-12-07). Week 1, trained weeks and finished mesocycles stay `athlete`.
+  - The migration also recomputes drafts' weekly RPE targets with halves rounded up (decided 2026-12-07). Started and finished mesocycles keep the targets they were planned with.
+  - A new deploy step, `python -m app.replan`, runs after the seed and reruns the walk for every draft and active mesocycle. Weeks the migration handed to the engine get their new numbers straight away, instead of after that day's next workout. It writes only what changed, so later deploys do nothing unless a new version changes the rules; it then applies them to every week the engine owns.
 - **API:** source and reason on every prescription, and a new `POST /exercise-prescriptions/{id}/reset`.
 - **App, in M4b:**
   - "Strength test" joins the Final week list.
@@ -148,14 +174,14 @@ It promises:
 
 ## 11. Worked example
 
-A 5-week barbell bench block with a strength test as the final week. Week 1 (yours) is a 60 kg × 5 warm-up, then 3 working sets of 100 kg × 8–10. The target RPEs by week are 7, 8, 8, 9 and 10, with today's rounding (Question 4). The warm-up stays 60 × 5 in every week.
+A 5-week barbell bench block with a strength test as the final week. Week 1 (yours) is a 60 kg × 5 warm-up, then 3 working sets of 100 kg × 8–10. The target RPEs by week are 7, 8, 9, 9 and 10, with halves rounded up. The warm-up stays 60 × 5 in every week. On 100 kg, 5% a week is exactly one step, so the preview matches D2.
 
 | Moment | Week 2 | Week 3 | Week 4 | Week 5 (test) |
 |---|---|---|---|---|
 | Draft, after saving week 1 | 105 | 110 | 115 | 2 × 120 |
 | Week 1 done: 10/10/9 reps at RPE 7/7.5/8 → hold (one set short of the top) | 100 | 105 | 110 | 2 × 115 |
 | Week 2 done at 100: 10/10/10 at RPE 8/8/9 → increase (every RPE ≤ 9) | trained | 105 | 110 | 2 × 115 |
-| Week 3 done at 105: 9/8/8 at RPE 9/9.5/9.5 → hold (in range, not all ≥ 10) | trained | trained | 105 | 2 × 110 |
+| Week 3 done at 105: 9/8/8 at RPE 9/9.5/9.5 → hold (in range, RPE close to the target of 9) | trained | trained | 105 | 2 × 110 |
 | Week 4 done at 105: 10/10/10 at RPE 9/9/10 → increase | trained | trained | trained | 2 × 110 |
 
 Had week 4 been a decrease, the test would have stayed at 2 × 105.
@@ -172,13 +198,16 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
 - **L5. Floor:** a barbell at 5 kg and a dumbbell at 1 kg don't go lower.
 - **L6. Deload rounding:** ties go lighter. 85 kg barbell → 40; 15 kg dumbbells → 7.
 
+**Target RPE**
+- **R1. Halves round up:** 8 weeks with a reduced-load final week ramp 7, 8, 8, 9, 9, 10, 10, then nothing for the deload week; 5 weeks with a strength test ramp 7, 8, 9, 9, 10.
+
 **Projection**
-- **P1. Every equipment type,** over 4, 8 and 12 weeks, rises one step per week. Dumbbells starting at 8 kg go 9, 10, 12.5, 15 as they cross 10 kg.
-- **P2. Pyramid:** 60/70/80 → 65/75/85 → 70/80/90.
+- **P1. The 5% rule:** every row of §5's table, plus every equipment type over 4, 8 and 12 weeks, including the dumbbell tier at 10 kg. The arithmetic must be exact: 12.5 kg grown by 20% lands on 15, not just under it.
+- **P2. Pyramid on a barbell:** 60/70/80 → 60/70/80, 65/75/85, 70/80/90, 75/85/95 over weeks 2–5, following the 80 kg top set.
 - **P3. Warm-ups:** 20 × 10 and 40 × 6 are copied unchanged into every normal week.
 - **P4. No weight in week 1:** later weeks stay blank, with reps, set types and tempos copied.
-- **P5. Reduced load:** 8 weeks, barbell from 60. Weeks 2–7 are 65 to 90; week 8 is 45, with a 40 kg warm-up becoming 20.
-- **P6. Rest:** 12 weeks, dumbbells from 8. Weeks 2–11 are 9, 10, 12.5 … 30. Week 12 has no plan, and an engine-made plan left there is removed.
+- **P5. Reduced load:** 8 weeks, barbell from 100. Weeks 2–7 are 105 to 130; week 8 is 65, with a 60 kg warm-up becoming 30.
+- **P6. Rest:** 12 weeks, dumbbells from 8. Weeks 2–11 are 8, 8, 9, 9, 10, 10, 10, 10, 10, 10. Week 12 has no plan, and an engine-made plan left there is removed.
 - **P7. Strength test:**
   - a 40 kg warm-up plus 70/75/80 → 40, then 80 and 85;
   - a reverse pyramid, 80/75/70 → 85 and 80 (the heavy end comes first here);
@@ -186,6 +215,8 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
   - 1 working set stays 1 set.
 - **P8. Normal final week:** projected like any other week.
 - **P9. Carrying forward:** rep range, set type and tempo come from the week before, including after a manual change.
+- **P10. One step a week at most:** a 200 kg leg press goes 205, 210, 215, though 5% would allow more.
+- **P11. Counting restarts:** after a workout sets week 3 to 105 kg on a barbell, week 4 is 110 (5% of 105, rounded down to a step).
 
 **Decision.** Unless noted: 3 straight sets of 8–10 at 100 kg, target RPE 8, barbell.
 - **D1.** 10/10/10 at RPE 8/8/9 → increase → 105.
@@ -201,7 +232,7 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
 - **D11.** Sets 1–2 logged at the top, set 3 not logged → hold. Set 3 keeps its target.
 - **D12.** Set 1 at 5 reps, sets 2–3 not logged → hold (the partial rule comes first).
 - **D13.** Nothing logged for the exercise → hold → next week = this week's targets.
-- **D14.** Exercise swapped → hold (Question 2's recommendation).
+- **D14.** Exercise swapped → hold.
 - **D15.** A warm-up done for 4 reps against its 10-rep range doesn't count as a miss, and warm-ups are copied unchanged.
 - **D16.** An exercise with only warm-up sets → copied unchanged.
 - **D17.** Extra sets beyond the plan are ignored.
@@ -216,7 +247,7 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
 - **C6.** A trained week is never rewritten.
 - **C7.** Running the walk twice changes nothing. Running it after each event gives the same plan as running it once at the end.
 - **C8.** Removing week 1 on a draft removes the engine's weeks; weeks you own stay.
-- **C9.** Reduced load: week 3 lifted at 110 → week 4 at 55, whatever the decision (Question 3's recommendation).
+- **C9.** Reduced load: week 3 lifted at 110 → week 4 at 55, whatever the decision.
 - **C10.** Strength test: a decrease in week L → the test at week L's lifted weight; a hold or increase → one step above it.
 - **C11.** Rest: week N gets no plan, and the mesocycle completes after week L's workouts.
 - **C12.** Changing a draft's length or final week re-projects every exercise.
@@ -231,29 +262,31 @@ Had week 4 been a decrease, the test would have stayed at 2 × 105.
 - **I5.** Prescriptions in API responses carry source and reason.
 - **I6.** On a draft, saving week 1 projects weeks 2 to N immediately.
 - **I7. A2 regression:** a mesocycle whose later weeks already exist still adjusts after a workout.
-- **I8.** Migration: old engine rows become `adjusted`, with their text moved to reason. Other rows follow Question 1. `strength_test` exists after the seed.
+- **I8.** Migration and replan:
+  - old engine rows become `adjusted`, with their text moved to reason;
+  - untrained weeks 2+ of drafts and the active mesocycle become `projected`;
+  - week 1, trained weeks and finished mesocycles stay `athlete`;
+  - drafts' RPE targets are recomputed, while started mesocycles keep theirs;
+  - `strength_test` exists after the seed;
+  - the replan step recomputes the projected weeks, and a second run changes nothing.
 - **I9.** An abandoned workout regenerates nothing.
 
-## 13. Questions for sign-off
+## 13. Decisions (2026-12-07)
 
-1. **Later weeks you've already typed in.** You typed weeks 2+ by hand because the engine never filled them (A2).
-   - *Recommended:* the migration hands the untrained weeks 2+ of drafts and the active mesocycle to the engine. They're recomputed the next time that day's workout is completed, or week 1 is saved on a draft.
-   - *Alternative:* they stay yours, and the engine won't touch them until you Reset to auto (M4c).
-   - Finished mesocycles are history either way.
-2. **A swapped exercise.**
-   - *Recommended:* hold, because the workout says nothing about the planned exercise.
-   - *Alternative:* treat that week as untrained and keep the one-step preview.
-3. **Base for a reduced-load week.**
-   - *Recommended:* half of what you lifted in week L, for the same reason as Q2: it's the weight you actually handled.
-   - *Today:* half of week L's target. The two only differ when you lifted something other than the target.
-4. **RPE ramp rounding** (found while checking this design). Ties round to the even number today (8.5 → 8), so some lengths ramp unevenly: an 8-week block with a reduced-load final week goes 7, 8, 8, 8, 9, 10, 10.
-   - *Recommended:* round halves up (7, 8, 8, 9, 9, 10, 10), for new mesocycles and drafts only. Started ones keep their targets.
-   - *Alternative:* leave it as is.
+You answered the four questions, all as recommended:
+
+1. **Later weeks you'd already typed in go to the engine.** This covers untrained weeks 2+ in drafts and the active mesocycle (§10). You'd typed them because the engine never filled them (A2).
+2. **A swapped exercise holds** (§6, rule 1), because that workout says nothing about the planned exercise.
+3. **A reduced-load week is half of what you lifted in week L** (§7), for the same reason as Q2: it's the weight you actually handled.
+4. **The RPE ramp rounds halves up**, so an 8-week block with a reduced-load final week ramps 7, 8, 8, 9, 9, 10, 10 instead of 7, 8, 8, 8, 9, 10, 10. This applies to new mesocycles and drafts; started ones keep their targets (§10).
+
+**To confirm:** the preview rule in §5, which answers the D2 pushback you agreed with.
 
 ## 14. Not in M4b
 
 - **Only weight changes.** Reps and sets don't progress; volume progression is still deferred (brief §3, Open).
 - **Equipment without a known ladder keeps 2.5 kg steps.** Kettlebells really come in 4 kg jumps; revisit when it matters for a real exercise.
+- **Light lifts can still bounce between two weights.** Once an increase is earned (§6), it's a whole step even when that's a big jump (7.5 → 10 kg on a cable). If the reps then drop below the range, the next week comes back down. Letting reps climb before the weight goes up would fix this properly; it belongs with volume progression, which is deferred.
 - **M6:** carrying the strength test result into the next block (G2), offering to start the next draft (G3), and Restart.
 - **M4c, the planning screens:**
   - week-1-only input, with projected weeks labelled as previews (C3);

@@ -20,6 +20,10 @@ content as binding:
   project. Its conclusions are already folded into `project-brief.md` §2;
   only open it directly if you need the underlying reasoning for *why* a
   stack choice was made.
+- `docs/decisions-archive.md` (not auto-imported either) — the decisions-log
+  entries from August–September 2026, moved out of the brief on 2026-12-07.
+  The brief's log ends with a summary of them; open the archive only for the
+  reasoning behind one of them.
 
 ## Working agreement
 
@@ -58,8 +62,8 @@ living doc pattern only works if it stays current in real time.
 
 If `project-brief.md`'s Decisions Log grows large enough that loading it
 every session gets unwieldy, say so — the older entries can be archived
-into a separate `decisions-archive.md` and summarized, same as any other
-context-management housekeeping. Don't do this silently.
+into `docs/decisions-archive.md` (done once, on 2026-12-07) and summarized,
+same as any other context-management housekeeping. Don't do this silently.
 
 ## Common commands
 
