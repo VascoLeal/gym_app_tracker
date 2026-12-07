@@ -96,4 +96,6 @@ own milestone — see Open items). Mesocycles and library exercises are both
 created and edited in the app.
 
 The current work plan and milestone status live in
-`docs/feedback/2026-10-17-testing-feedback.md` §4.
+`docs/feedback/2026-10-17-testing-feedback.md` §4. The progression engine's
+design (rule table and test list) lives in `docs/progression-engine.md`, not
+auto-imported: read it before changing progression code.
