@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -71,7 +72,7 @@ def _mesocycle_payload(athlete_id, exercise_ids, weeks=4, name="Block 1"):
     return {
         "name": name,
         "number_of_weeks": weeks,
-        "deload_strategy": "reduced_load",
+        "final_week_strategy": "reduced_load",
         "workout_templates": [
             {
                 "name": "Push A",
@@ -117,7 +118,7 @@ def test_can_create_multiple_drafts_while_one_is_active(client, athlete_id, exer
     first = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids, name="Block 1")
     ).json()
-    client.post(f"/mesocycles/{first['id']}/start")
+    plan_and_start(client, first)
 
     # Creating more drafts is always allowed, active mesocycle notwithstanding.
     second = client.post(
@@ -141,13 +142,13 @@ def test_starting_a_second_draft_while_one_is_active_is_blocked(
     first = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids, name="Block 1")
     ).json()
-    client.post(f"/mesocycles/{first['id']}/start")
+    plan_and_start(client, first)
 
     second = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids, name="Block 2")
     ).json()
     # Creating it succeeded (it's just a draft) — but STARTING it is what's gated.
-    response = client.post(f"/mesocycles/{second['id']}/start")
+    response = plan_and_start(client, second)
     assert response.status_code == 409
 
 
@@ -155,9 +156,9 @@ def test_cannot_start_a_mesocycle_twice(client, athlete_id, exercise_ids):
     mesocycle = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids)
     ).json()
-    client.post(f"/mesocycles/{mesocycle['id']}/start")
+    plan_and_start(client, mesocycle)
 
-    response = client.post(f"/mesocycles/{mesocycle['id']}/start")
+    response = plan_and_start(client, mesocycle)
     assert response.status_code == 409
 
 
@@ -165,7 +166,7 @@ def test_stop_and_keep_as_history_then_start_new_one(client, athlete_id, exercis
     first = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids)
     ).json()
-    client.post(f"/mesocycles/{first['id']}/start")
+    plan_and_start(client, first)
 
     stop_response = client.post(
         f"/mesocycles/{first['id']}/stop", json={"keep_as_history": True}
@@ -176,7 +177,7 @@ def test_stop_and_keep_as_history_then_start_new_one(client, athlete_id, exercis
     second = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids, name="Block 2")
     ).json()
-    start_response = client.post(f"/mesocycles/{second['id']}/start")
+    start_response = plan_and_start(client, second)
     assert start_response.status_code == 200
 
     history = client.get("/me/mesocycles").json()
@@ -189,7 +190,7 @@ def test_stop_without_keeping_history_deletes_it(client, athlete_id, exercise_id
     first = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids)
     ).json()
-    client.post(f"/mesocycles/{first['id']}/start")
+    plan_and_start(client, first)
 
     client.post(f"/mesocycles/{first['id']}/stop", json={"keep_as_history": False})
 
@@ -210,7 +211,6 @@ def test_stop_without_keeping_history_deletes_it_with_prescriptions_and_a_sessio
     first = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids)
     ).json()
-    first = client.post(f"/mesocycles/{first['id']}/start").json()
 
     week_1_id = first["weeks"][0]["id"]
     template_exercise_id = first["workout_templates"][0]["exercises"][0]["id"]
@@ -223,6 +223,7 @@ def test_stop_without_keeping_history_deletes_it_with_prescriptions_and_a_sessio
         },
     )
     assert prescription.status_code == 201
+    first = plan_and_start(client, first).json()
 
     session = client.post(f"/mesocycles/{first['id']}/sessions/start").json()
     performed_exercise_id = session["performed_exercises"][0]["id"]
@@ -245,7 +246,7 @@ def test_copy_mesocycle_produces_a_draft_not_active(
     original = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids)
     ).json()
-    client.post(f"/mesocycles/{original['id']}/start")
+    plan_and_start(client, original)
 
     copy = client.post(
         f"/mesocycles/{original['id']}/copy", json={"new_name": "Block 1 (repeat)"}
@@ -260,11 +261,11 @@ def test_copy_mesocycle_produces_a_draft_not_active(
     ]
 
     # Since the original is still active, starting the copy right away is blocked.
-    assert client.post(f"/mesocycles/{copy['id']}/start").status_code == 409
+    assert plan_and_start(client, copy).status_code == 409
 
     # But stopping the original frees it up.
     client.post(f"/mesocycles/{original['id']}/stop", json={"keep_as_history": True})
-    assert client.post(f"/mesocycles/{copy['id']}/start").status_code == 200
+    assert plan_and_start(client, copy).status_code == 200
 
 
 def test_current_position_advances_by_completed_sessions_not_calendar(
@@ -278,7 +279,7 @@ def test_current_position_advances_by_completed_sessions_not_calendar(
     mesocycle = client.post(
         "/mesocycles", json=_mesocycle_payload(athlete_id, exercise_ids)
     ).json()
-    mesocycle = client.post(f"/mesocycles/{mesocycle['id']}/start").json()
+    mesocycle = plan_and_start(client, mesocycle).json()
 
     # Simulate 3 completed sessions directly.
     db = client.session_factory()

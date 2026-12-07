@@ -52,15 +52,14 @@ def session(client):
         json={
             "name": "Block 1",
             "number_of_weeks": 4,
-            "deload_strategy": "none",
+            "final_week_strategy": "normal",
             "workout_templates": [{
                 "name": "Push A", "order_in_split": 1,
                 "exercise_ids": [exercises["Barbell Bench Press"]],
             }],
         },
     ).json()
-    mesocycle = client.post(f"/mesocycles/{draft['id']}/start").json()
-    slot = mesocycle["workout_templates"][0]["exercises"][0]
+    slot = draft["workout_templates"][0]["exercises"][0]
 
     def working(weight):
         return {"set_type": "straight_set", "tempo": "normal",
@@ -69,7 +68,7 @@ def session(client):
     client.post(
         f"/template-exercises/{slot['id']}/prescriptions",
         json={
-            "week_id": mesocycle["weeks"][0]["id"], "notes": "",
+            "week_id": draft["weeks"][0]["id"], "notes": "",
             "sets": [
                 {"set_type": "warmup_set", "tempo": "normal",
                  "rep_range_min": 10, "rep_range_max": 10, "target_weight": 20.0},
@@ -78,7 +77,8 @@ def session(client):
             ],
         },
     )
-    return client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    assert client.post(f"/mesocycles/{draft['id']}/start").status_code == 200
+    return client.post(f"/mesocycles/{draft['id']}/sessions/start").json()
 
 
 def _log(client, session, prescribed_index, **performance):

@@ -27,7 +27,15 @@ export const SET_TYPE_LABELS: Record<string, string> = {
 
 export const TEMPOS = ["normal", "slow", "explosive", "paused"];
 
-export const DELOAD_STRATEGIES = ["rest", "reduced_load", "none"];
+// What a mesocycle's last week does. Only reduced_load and rest make it a
+// deload; the backend decides what each one means for training.
+export const FINAL_WEEK_STRATEGIES = ["normal", "reduced_load", "rest"];
+
+export const FINAL_WEEK_LABELS: Record<string, string> = {
+  normal: "Normal week",
+  reduced_load: "Reduced load (deload)",
+  rest: "Rest (deload)",
+};
 
 export const EQUIPMENT = [
   "Barbell",

@@ -29,10 +29,14 @@ export interface Mesocycle {
   athlete_id: number;
   name: string;
   number_of_weeks: number;
-  deload_strategy: string;
+  final_week_strategy: string;
   status: "draft" | "active" | "completed" | "abandoned";
   sessions_completed: number;
+  // The next (or in-progress) session's place: "Week 3 · Day 2 of 4".
+  // current_day_number is null when there's no next session.
   current_week_number: number;
+  current_day_number: number | null;
+  training_days_per_week: number;
   next_workout_template_id: number | null;
   in_progress_session_id: number | null;
   weeks: Week[];
@@ -58,6 +62,18 @@ export interface ExercisePrescription {
   sets: SetPrescription[];
 }
 
+// One row of a mesocycle's session history (GET /mesocycles/{id}/sessions).
+// The sets themselves come from getSession.
+export interface SessionSummary {
+  id: number;
+  week_number: number;
+  day_number: number;
+  training_days_per_week: number;
+  workout_template_name: string;
+  status: "in_progress" | "completed" | "abandoned";
+  sets_logged: number;
+}
+
 export interface WorkoutTemplateInput {
   name: string;
   order_in_split: number;
@@ -72,6 +88,8 @@ export interface SetPrescriptionInput {
   target_weight?: number | null;
 }
 
+// In the order Home shows them: active, then drafts (the first is up next),
+// then finished ones.
 export function listMyMesocycles(token: string): Promise<Mesocycle[]> {
   return apiFetch<Mesocycle[]>("/me/mesocycles", { token });
 }
@@ -84,8 +102,8 @@ export function createMesocycle(
   body: {
     name: string;
     number_of_weeks: number;
-    deload_strategy: string;
-    workout_templates: WorkoutTemplateInput[];
+    final_week_strategy: string;
+    workout_templates?: WorkoutTemplateInput[];
   },
   token: string
 ): Promise<Mesocycle> {
@@ -94,7 +112,7 @@ export function createMesocycle(
 
 export function editMesocycle(
   mesocycleId: number,
-  body: { name?: string; number_of_weeks?: number; deload_strategy?: string },
+  body: { name?: string; number_of_weeks?: number; final_week_strategy?: string },
   token: string
 ): Promise<Mesocycle> {
   return apiFetch<Mesocycle>(`/mesocycles/${mesocycleId}`, { method: "PATCH", body, token });
@@ -102,6 +120,46 @@ export function editMesocycle(
 
 export function startMesocycle(mesocycleId: number, token: string): Promise<Mesocycle> {
   return apiFetch<Mesocycle>(`/mesocycles/${mesocycleId}/start`, { method: "POST", token });
+}
+
+// Ends the active mesocycle. keepAsHistory=true keeps it as abandoned
+// history; false deletes it and every workout logged in it. Either way a
+// workout still in progress is closed.
+export function stopMesocycle(
+  mesocycleId: number,
+  keepAsHistory: boolean,
+  token: string
+): Promise<void> {
+  return apiFetch<void>(`/mesocycles/${mesocycleId}/stop`, {
+    method: "POST",
+    body: { keep_as_history: keepAsHistory },
+    token,
+  });
+}
+
+// For anything not active (drafts, finished mesocycles).
+export function deleteMesocycle(mesocycleId: number, token: string): Promise<void> {
+  return apiFetch<void>(`/mesocycles/${mesocycleId}`, { method: "DELETE", token });
+}
+
+// Moves a draft within the list of drafts; position 1 is up next.
+export function reorderDraft(
+  mesocycleId: number,
+  newPosition: number,
+  token: string
+): Promise<Mesocycle[]> {
+  return apiFetch<Mesocycle[]>(`/mesocycles/${mesocycleId}/order`, {
+    method: "PATCH",
+    body: { new_position: newPosition },
+    token,
+  });
+}
+
+export function listMesocycleSessions(
+  mesocycleId: number,
+  token: string
+): Promise<SessionSummary[]> {
+  return apiFetch<SessionSummary[]>(`/mesocycles/${mesocycleId}/sessions`, { token });
 }
 
 export function addWorkoutTemplate(

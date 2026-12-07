@@ -91,10 +91,12 @@ class WorkoutTemplateCreateRequest(BaseModel):
 
 
 class MesocycleCreateRequest(BaseModel):
-    name: str
+    name: str = Field(min_length=1)
     number_of_weeks: int = Field(ge=4, le=12)
-    deload_strategy: str
-    workout_templates: list[WorkoutTemplateCreateRequest] = Field(min_length=1)
+    final_week_strategy: str
+    # Optional: the app creates an empty draft and adds training days after.
+    # Starting the mesocycle is what requires at least one.
+    workout_templates: list[WorkoutTemplateCreateRequest] = []
 
 
 class MesocycleCopyRequest(BaseModel):
@@ -106,9 +108,13 @@ class MesocycleStopRequest(BaseModel):
 
 
 class MesocycleEditRequest(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=1)
     number_of_weeks: int | None = Field(default=None, ge=4, le=12)
-    deload_strategy: str | None = None
+    final_week_strategy: str | None = None
+
+
+class ReorderDraftRequest(BaseModel):
+    new_position: int = Field(ge=1)
 
 
 class AddWorkoutTemplateRequest(BaseModel):
@@ -184,10 +190,15 @@ class MesocycleResponse(BaseModel):
     athlete_id: int
     name: str
     number_of_weeks: int
-    deload_strategy: str
+    final_week_strategy: str
     status: str
     sessions_completed: int
+    # "Week 3 · Day 2 of 4": the next (or in-progress) session's position.
+    # current_day_number is None when there's no next session: no training
+    # days yet, or every session is done.
     current_week_number: int
+    current_day_number: int | None
+    training_days_per_week: int
     next_workout_template_id: int | None
     in_progress_session_id: int | None
     weeks: list[WeekResponse]
@@ -269,11 +280,28 @@ class PerformedExerciseResponse(BaseModel):
     performed_sets: list[SetPerformanceResponse]
 
 
+class WorkoutSessionSummaryResponse(BaseModel):
+    """One row of a mesocycle's session history. The full prescribed-vs-
+    performed detail is GET /workout-sessions/{id}."""
+
+    id: int
+    week_number: int
+    day_number: int
+    training_days_per_week: int
+    workout_template_name: str
+    status: str
+    sets_logged: int
+
+
 class WorkoutSessionResponse(BaseModel):
     id: int
     mesocycle_id: int
     week_id: int
+    week_number: int
     workout_template_id: int
+    workout_template_name: str
+    day_number: int
+    training_days_per_week: int
     status: str
     started_at: datetime
     completed_at: datetime | None

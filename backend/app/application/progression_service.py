@@ -210,7 +210,7 @@ def generate_next_week_prescription(
     if next_week is None:
         return None
 
-    if next_week.is_deload and mesocycle.deload_strategy.name == "rest":
+    if next_week.is_deload and mesocycle.final_week_strategy.name == "rest":
         return None  # nothing is trained this week — no recommendation makes sense
 
     already_exists = (
@@ -263,7 +263,7 @@ def generate_next_week_prescription(
     rep_range_min = first_working_set.rep_range_min
     rep_range_max = first_working_set.rep_range_max
 
-    if next_week.is_deload and mesocycle.deload_strategy.name == "reduced_load":
+    if next_week.is_deload and mesocycle.final_week_strategy.name == "reduced_load":
         deload_increment = _equipment_increment(equipment_name, reference_weight or 0.0)
         new_weights = {
             sp.id: (
@@ -272,7 +272,7 @@ def generate_next_week_prescription(
             )
             for sp in this_week_prescription.sets
         }
-        reason = "deload week — load reduced to ~50% per this mesocycle's reduced_load strategy"
+        reason = "deload week — load reduced to ~50% per this mesocycle's reduced_load final week"
     else:
         decision = decide_progression(outcomes, rep_range_min, rep_range_max, week.target_rpe)
         if decision is None:

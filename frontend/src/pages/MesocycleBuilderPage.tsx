@@ -14,7 +14,8 @@ import {
   type Mesocycle,
 } from "../api/mesocycles";
 import { ExercisePicker } from "../components/ExercisePicker";
-import { DELOAD_STRATEGIES } from "../constants";
+import { FINAL_WEEK_STRATEGIES } from "../constants";
+import { finalWeekLabel } from "../format";
 import { PrescriptionsSection } from "./PrescriptionsSection";
 
 // A plain <select> for adding one more exercise to an already-created
@@ -113,6 +114,12 @@ function TemplatesSection({
   return (
     <div className="templates-section">
       {error && <p className="auth-error">{error}</p>}
+      {mesocycle.workout_templates.length === 0 && (
+        <p className="exercise-picker-meta">
+          No training days yet. Add one for each workout in your week, in the order you train
+          them.
+        </p>
+      )}
 
       {mesocycle.workout_templates
         .slice()
@@ -258,26 +265,24 @@ function TemplatesSection({
   );
 }
 
+// Step 1 asks for three things only. Training days come next, on the draft's
+// own page, so nothing about the week's shape has to be decided up front.
 function NewMesocycleForm({
-  exercises,
   token,
   onCreated,
   onCancel,
 }: {
-  exercises: Exercise[];
   token: string;
   onCreated: (mesocycle: Mesocycle) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState("");
   const [numberOfWeeks, setNumberOfWeeks] = useState(8);
-  const [deloadStrategy, setDeloadStrategy] = useState(DELOAD_STRATEGIES[0]);
-  const [templateName, setTemplateName] = useState("Day 1");
-  const [exerciseIds, setExerciseIds] = useState<number[]>([]);
+  const [finalWeekStrategy, setFinalWeekStrategy] = useState(FINAL_WEEK_STRATEGIES[0]);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const canSubmit = name.trim() !== "" && templateName.trim() !== "" && exerciseIds.length > 0;
+  const canSubmit = name.trim() !== "" && numberOfWeeks >= 4 && numberOfWeeks <= 12;
 
   async function handleSubmit() {
     if (!canSubmit) return;
@@ -285,18 +290,12 @@ function NewMesocycleForm({
     setIsSubmitting(true);
     try {
       const mesocycle = await createMesocycle(
-        {
-          name,
-          number_of_weeks: numberOfWeeks,
-          deload_strategy: deloadStrategy,
-          workout_templates: [{ name: templateName, order_in_split: 1, exercise_ids: exerciseIds }],
-        },
+        { name, number_of_weeks: numberOfWeeks, final_week_strategy: finalWeekStrategy },
         token
       );
       onCreated(mesocycle);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
-    } finally {
       setIsSubmitting(false);
     }
   }
@@ -304,17 +303,14 @@ function NewMesocycleForm({
   return (
     <div className="builder-screen">
       <h1>New mesocycle</h1>
-      <p>
-        A mesocycle needs at least one training day with at least one exercise to be created —
-        you can add more of both right after.
-      </p>
+      <p className="exercise-picker-meta">You'll add training days and exercises next.</p>
       {error && <p className="auth-error">{error}</p>}
       <label>
         Name
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
-        Length (weeks)
+        Length (weeks, 4–12)
         <input
           type="number"
           min={4}
@@ -324,21 +320,15 @@ function NewMesocycleForm({
         />
       </label>
       <label>
-        Deload strategy
-        <select value={deloadStrategy} onChange={(e) => setDeloadStrategy(e.target.value)}>
-          {DELOAD_STRATEGIES.map((s) => (
+        Final week
+        <select value={finalWeekStrategy} onChange={(e) => setFinalWeekStrategy(e.target.value)}>
+          {FINAL_WEEK_STRATEGIES.map((s) => (
             <option key={s} value={s}>
-              {s.replace("_", " ")}
+              {finalWeekLabel(s)}
             </option>
           ))}
         </select>
       </label>
-      <label>
-        First training day name
-        <input value={templateName} onChange={(e) => setTemplateName(e.target.value)} />
-      </label>
-      <p>Exercises for this day</p>
-      <ExercisePicker exercises={exercises} selectedIds={exerciseIds} onChange={setExerciseIds} />
       <button type="button" disabled={!canSubmit || isSubmitting} onClick={handleSubmit}>
         {isSubmitting ? "Creating…" : "Create draft"}
       </button>
@@ -352,9 +342,13 @@ function NewMesocycleForm({
 
 export function MesocycleBuilderPage({
   mesocycleId,
+  onCreated,
   onDone,
 }: {
   mesocycleId: number | null;
+  // Called once a new draft exists, so the app can move to its own address
+  // and a refresh reopens the draft instead of an empty form.
+  onCreated: (mesocycleId: number) => void;
   onDone: () => void;
 }) {
   const { token } = useAuth();
@@ -403,9 +397,12 @@ export function MesocycleBuilderPage({
   if (mesocycle === null) {
     return (
       <NewMesocycleForm
-        exercises={exercises}
         token={token}
-        onCreated={setMesocycle}
+        onCreated={(created) => {
+          setMesocycle(created);
+          setTab("templates");
+          onCreated(created.id);
+        }}
         onCancel={onDone}
       />
     );
@@ -413,10 +410,13 @@ export function MesocycleBuilderPage({
 
   return (
     <div className="builder-screen">
+      <button type="button" className="link-button back-link" onClick={onDone}>
+        ← Home
+      </button>
       <h1>{mesocycle.name}</h1>
-      <p>
-        {mesocycle.number_of_weeks} weeks · {mesocycle.deload_strategy.replace("_", " ")} deload ·{" "}
-        {mesocycle.status}
+      <p className="card-meta">
+        {mesocycle.number_of_weeks} weeks · Final week:{" "}
+        {finalWeekLabel(mesocycle.final_week_strategy)} · {mesocycle.status}
       </p>
       {error && <p className="auth-error">{error}</p>}
 

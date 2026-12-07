@@ -29,8 +29,10 @@ class Mesocycle:
     id: int | None
     athlete_id: int
     name: str
-    number_of_weeks: int  # 4-12; last week is always the deload week
-    deload_strategy: str  # "rest" | "reduced_load" (table-backed, see infra)
+    number_of_weeks: int  # 4-12
+    # What the last week does: "normal" | "reduced_load" | "rest" (table-backed,
+    # see infra). Only reduced_load and rest make it a deload week.
+    final_week_strategy: str
     status: MesocycleStatus
     sessions_completed: int = 0
 

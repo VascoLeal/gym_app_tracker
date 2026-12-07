@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -57,13 +58,15 @@ def exercise_ids(client):
     return {e["name"]: e["id"] for e in client.get("/exercises").json()}
 
 
-def _create_mesocycle(client, athlete_id, exercise_ids, weeks, deload_strategy, name="Block 1"):
+def _create_mesocycle(
+    client, athlete_id, exercise_ids, weeks, final_week_strategy, name="Block 1", start=True
+):
     created = client.post(
         "/mesocycles",
         json={
             "name": name,
             "number_of_weeks": weeks,
-            "deload_strategy": deload_strategy,
+            "final_week_strategy": final_week_strategy,
             "workout_templates": [
                 {
                     "name": "Push A", "order_in_split": 1,
@@ -72,7 +75,7 @@ def _create_mesocycle(client, athlete_id, exercise_ids, weeks, deload_strategy, 
             ],
         },
     ).json()
-    return client.post(f"/mesocycles/{created['id']}/start").json()
+    return plan_and_start(client, created).json() if start else created
 
 
 def _run_one_session(client, mesocycle_id):
@@ -87,7 +90,7 @@ def _run_one_session(client, mesocycle_id):
 
 def test_mesocycle_auto_completes_with_reduced_load_deload(client, athlete_id, exercise_ids):
     # 1 day/week, 4 weeks, reduced_load -> deload week still trains -> 4 sessions total.
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="reduced_load")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="reduced_load")
 
     for _ in range(3):
         result = _run_one_session(client, mesocycle["id"])
@@ -105,7 +108,7 @@ def test_mesocycle_auto_completes_with_reduced_load_deload(client, athlete_id, e
         "/mesocycles",
         json={
             "name": "Block 2", "number_of_weeks": 4,
-            "deload_strategy": "rest",
+            "final_week_strategy": "rest",
             "workout_templates": [{
                 "name": "Push A", "order_in_split": 1,
                 "exercise_ids": [exercise_ids["Barbell Bench Press"]],
@@ -113,7 +116,7 @@ def test_mesocycle_auto_completes_with_reduced_load_deload(client, athlete_id, e
         },
     ).json()
     assert new_one["status"] == "draft"
-    start_response = client.post(f"/mesocycles/{new_one['id']}/start")
+    start_response = plan_and_start(client, new_one)
     assert start_response.status_code == 200
     assert start_response.json()["status"] == "active"
 
@@ -122,7 +125,7 @@ def test_mesocycle_with_rest_deload_completes_without_a_deload_week_session(
     client, athlete_id, exercise_ids
 ):
     # 1 day/week, 4 weeks, rest -> deload week needs ZERO sessions -> 3 total.
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="rest")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="rest")
 
     _run_one_session(client, mesocycle["id"])
     _run_one_session(client, mesocycle["id"])
@@ -137,7 +140,9 @@ def test_mesocycle_with_rest_deload_completes_without_a_deload_week_session(
 
 
 def test_edit_template_exercise_before_starting(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="rest")
+    mesocycle = _create_mesocycle(
+        client, athlete_id, exercise_ids, weeks=4, final_week_strategy="rest", start=False
+    )
     slot_id = mesocycle["workout_templates"][0]["exercises"][0]["id"]
 
     response = client.patch(
@@ -149,10 +154,8 @@ def test_edit_template_exercise_before_starting(client, athlete_id, exercise_ids
 
 
 def test_cannot_edit_template_exercise_after_mesocycle_started(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="rest")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="rest")
     slot_id = mesocycle["workout_templates"][0]["exercises"][0]["id"]
-
-    _run_one_session(client, mesocycle["id"])
 
     response = client.patch(
         f"/template-exercises/{slot_id}",
@@ -162,7 +165,9 @@ def test_cannot_edit_template_exercise_after_mesocycle_started(client, athlete_i
 
 
 def test_add_and_remove_template_exercise(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="rest")
+    mesocycle = _create_mesocycle(
+        client, athlete_id, exercise_ids, weeks=4, final_week_strategy="rest", start=False
+    )
     template_id = mesocycle["workout_templates"][0]["id"]
 
     added = client.post(
@@ -176,7 +181,7 @@ def test_add_and_remove_template_exercise(client, athlete_id, exercise_ids):
 
 
 def test_delete_mesocycle_from_history_but_not_while_active(client, athlete_id, exercise_ids):
-    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, deload_strategy="rest")
+    mesocycle = _create_mesocycle(client, athlete_id, exercise_ids, weeks=4, final_week_strategy="rest")
 
     still_active_delete = client.delete(f"/mesocycles/{mesocycle['id']}")
     assert still_active_delete.status_code == 409

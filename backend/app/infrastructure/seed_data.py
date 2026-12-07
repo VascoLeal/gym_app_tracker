@@ -26,7 +26,7 @@ from app.infrastructure.exercise_models import (
     SetTypeModel,
     TempoModel,
 )
-from app.infrastructure.mesocycle_models import DeloadStrategyModel
+from app.infrastructure.mesocycle_models import FinalWeekStrategyModel
 
 # (name, muscle_group) of each top-level muscle an exercise can link to.
 COARSE_MUSCLES = [
@@ -77,7 +77,9 @@ MOVEMENT_CATEGORIES = [
 
 EXERCISE_TYPES = ["compound", "isolation", "warmup"]
 
-DELOAD_STRATEGIES = ["rest", "reduced_load", "none"]
+# What the last week of a mesocycle does. "normal" was "none" before
+# 2026-12 (renamed by migration b3f1c8a2d4e6).
+FINAL_WEEK_STRATEGIES = ["normal", "reduced_load", "rest"]
 
 # (name, equipment, movement_category, exercise_type, [(muscle, contribution), ...])
 # Contributions are the highest of the old granular values in each group,
@@ -156,7 +158,7 @@ def seed(db: Session) -> None:
     _ensure_named_rows(db, TempoModel, TEMPOS)
     _ensure_named_rows(db, MovementCategoryModel, MOVEMENT_CATEGORIES)
     _ensure_named_rows(db, ExerciseTypeModel, EXERCISE_TYPES)
-    _ensure_named_rows(db, DeloadStrategyModel, DELOAD_STRATEGIES)
+    _ensure_named_rows(db, FinalWeekStrategyModel, FINAL_WEEK_STRATEGIES)
 
     db.commit()
 

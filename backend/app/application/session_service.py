@@ -264,6 +264,28 @@ def get_session(db: Session, session_id: int, athlete_id: int) -> WorkoutSession
     return session
 
 
+def list_mesocycle_sessions(
+    db: Session, mesocycle_id: int, athlete_id: int
+) -> list[WorkoutSessionModel]:
+    """Every session of one mesocycle, oldest first, whatever its status.
+    Raises MesocycleNotFound for someone else's mesocycle, same as
+    everywhere else."""
+    if get_mesocycle(db, mesocycle_id, athlete_id) is None:
+        raise MesocycleNotFound(mesocycle_id)
+    return (
+        db.query(WorkoutSessionModel)
+        .options(
+            selectinload(WorkoutSessionModel.week),
+            selectinload(WorkoutSessionModel.workout_template),
+            selectinload(WorkoutSessionModel.performed_exercises)
+            .selectinload(PerformedExerciseModel.sets),
+        )
+        .filter(WorkoutSessionModel.mesocycle_id == mesocycle_id)
+        .order_by(WorkoutSessionModel.id)
+        .all()
+    )
+
+
 def get_prescription_for(
     db: Session, template_exercise_id: int, week_id: int
 ) -> ExercisePrescriptionModel | None:

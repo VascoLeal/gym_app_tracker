@@ -70,7 +70,7 @@ Merging to `main` runs any new migration against your real data straight away. W
 
 If the migration damaged something, tell Claude before changing anything else. The snapshot can be restored onto the default branch from its page in Neon. Once the milestone is verified, delete the snapshot branch, since the free plan limits how many you can keep.
 
-While the two services redeploy, which takes a few minutes, one may briefly run a newer version than the other. Avoid editing exercises or mesocycles until both show as live.
+While the two services redeploy, which takes a few minutes, one may briefly run a newer version than the other, and a migration that renames something (as M3's does) makes the old backend fail on the screens that use it. Avoid using the app until both show as live. Then close the installed app completely and reopen it, so the phone loads the new version instead of the one it already had open.
 
 ## Adding or removing users
 

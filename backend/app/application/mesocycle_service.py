@@ -9,8 +9,8 @@ from app.domain.mesocycle import (
 )
 from app.infrastructure.exercise_models import SetTypeModel, TempoModel
 from app.infrastructure.mesocycle_models import (
-    DeloadStrategyModel,
     ExercisePrescriptionModel,
+    FinalWeekStrategyModel,
     MesocycleModel,
     SetPrescriptionModel,
     TemplateExerciseModel,
@@ -24,8 +24,22 @@ MAX_WEEKS = 12
 
 _LOCKED_STATUSES = (MesocycleStatus.COMPLETED.value, MesocycleStatus.ABANDONED.value)
 
+# Final-week strategies that turn the last week into a deload week. "normal"
+# keeps it a normal training week.
+DELOAD_FINAL_WEEKS = ("rest", "reduced_load")
+
 
 class InvalidMesocycleLength(Exception):
+    pass
+
+
+class UnknownFinalWeekStrategy(Exception):
+    pass
+
+
+class MesocycleNotReady(Exception):
+    """Raised when starting a draft that can't be trained yet. args[0] is a
+    list of plain sentences saying what's missing."""
     pass
 
 
@@ -60,10 +74,19 @@ class MesocycleLocked(Exception):
     pass
 
 
-class WeekAlreadyTrained(Exception):
-    """Raised when trying to edit a prescription/set for a week that
-    already has a completed session logged against it — protects the
-    accuracy of the historical expected-vs-actual record."""
+class SlotWeekAlreadyTrained(Exception):
+    """Raised when editing the plan of an exercise slot for a week whose
+    session for that training day is already completed. That plan is what
+    the logged sets were measured against, so changing it would rewrite the
+    expected-vs-actual history. Other days of the same week stay editable."""
+    pass
+
+
+class WeekNotInMesocycle(Exception):
+    pass
+
+
+class PrescriptionAlreadyExists(Exception):
     pass
 
 
@@ -94,14 +117,14 @@ class WorkoutTemplateInput:
 
 
 def compute_week_target_rpes(
-    number_of_weeks: int, deload_strategy_name: str
+    number_of_weeks: int, final_week_strategy_name: str
 ) -> dict[int, float | None]:
     """Maps week_number -> target RPE. Non-deload weeks get a linear ramp
     from 7 (week 1) to 10 (the last non-deload week), rounded to the
     nearest whole number. A "rest" or "reduced_load" deload week gets no
-    target at all. "none" means there's no deload week, so every week is
+    target at all. "normal" means there's no deload week, so every week is
     part of the ramp."""
-    has_deload_week = deload_strategy_name in ("rest", "reduced_load")
+    has_deload_week = final_week_strategy_name in DELOAD_FINAL_WEEKS
     non_deload_weeks = number_of_weeks - 1 if has_deload_week else number_of_weeks
 
     targets: dict[int, float | None] = {}
@@ -136,11 +159,13 @@ def _assert_no_active_mesocycle(db: Session, athlete_id: int) -> None:
 
 
 def _assert_not_started(mesocycle: MesocycleModel) -> None:
-    """Foundational shape (exercise selection, training days, mesocycle
-    length/deload strategy) is only editable before any session has been
-    logged — changing these mid-block would undermine the athlete's own
-    fixed-shape design principle and corrupt the rotation/RPE-ramp math."""
-    if mesocycle.sessions_completed > 0:
+    """Shape (training days, which exercises and in what order, length and
+    final-week strategy) is only editable while the mesocycle is a draft.
+    The current week and day are derived by dividing sessions_completed by
+    the number of training days, so removing a day mid-block would silently
+    move the athlete's position. Blocked from the moment it starts, not
+    from the first completed session (decided 2026-11-06)."""
+    if mesocycle.status != MesocycleStatus.DRAFT.value:
         raise MesocycleAlreadyStarted(mesocycle.id)
 
 
@@ -151,20 +176,45 @@ def _assert_mutable(mesocycle: MesocycleModel) -> None:
         raise MesocycleLocked(mesocycle.id)
 
 
-def _assert_week_not_trained(db: Session, week_id: int) -> None:
-    """Protects a week's plan once a real session has been completed
-    against it — editing the prescription after the fact would corrupt
-    the expected-vs-actual comparison for that history."""
+def _assert_slot_week_not_trained(
+    db: Session, template_exercise: TemplateExerciseModel, week_id: int
+) -> None:
+    """Protects one exercise slot's plan for one week once that training
+    day's session for that week is completed. Locks per slot and week, not
+    the whole week: finishing Monday's session leaves Thursday's plan for
+    the same week editable."""
     trained = (
         db.query(WorkoutSessionModel)
         .filter(
             WorkoutSessionModel.week_id == week_id,
+            WorkoutSessionModel.workout_template_id == template_exercise.workout_template_id,
             WorkoutSessionModel.status == "completed",
         )
         .first()
     )
     if trained is not None:
-        raise WeekAlreadyTrained(week_id)
+        raise SlotWeekAlreadyTrained(week_id)
+
+
+def _find_final_week_strategy(db: Session, name: str) -> FinalWeekStrategyModel:
+    strategy = (
+        db.query(FinalWeekStrategyModel).filter(FinalWeekStrategyModel.name == name).first()
+    )
+    if strategy is None:
+        raise UnknownFinalWeekStrategy(name)
+    return strategy
+
+
+def _next_draft_position(db: Session, athlete_id: int) -> int:
+    """New drafts join the end of the athlete's list of drafts."""
+    positions = [
+        m.draft_position
+        for m in db.query(MesocycleModel).filter(
+            MesocycleModel.athlete_id == athlete_id,
+            MesocycleModel.status == MesocycleStatus.DRAFT.value,
+        )
+    ]
+    return max(positions, default=0) + 1
 
 
 # --- Mesocycle lifecycle ---
@@ -175,39 +225,35 @@ def create_mesocycle(
     athlete_id: int,
     name: str,
     number_of_weeks: int,
-    deload_strategy_name: str,
-    workout_templates: list[WorkoutTemplateInput],
+    final_week_strategy_name: str,
+    workout_templates: list[WorkoutTemplateInput] | None = None,
 ) -> MesocycleModel:
     """Creates a new mesocycle in DRAFT status — NOT active yet. An
     athlete can have any number of drafts (e.g. planning the next block
     while still training the current one); only starting one (see
     start_mesocycle) is limited to one at a time. Auto-generates its
-    weeks (last one is always the deload week), plus its workout
-    templates and exercise slots."""
+    weeks, plus any workout templates and exercise slots given. Training
+    days are optional here: the app creates the draft first and adds days
+    afterwards, and start_mesocycle refuses a draft that still has none."""
     if not (MIN_WEEKS <= number_of_weeks <= MAX_WEEKS):
         raise InvalidMesocycleLength(number_of_weeks)
 
-    strategy = (
-        db.query(DeloadStrategyModel)
-        .filter(DeloadStrategyModel.name == deload_strategy_name)
-        .first()
-    )
-    if strategy is None:
-        raise ValueError(f"Unknown deload strategy: {deload_strategy_name}")
+    strategy = _find_final_week_strategy(db, final_week_strategy_name)
 
     mesocycle = MesocycleModel(
         athlete_id=athlete_id,
         name=name,
         number_of_weeks=number_of_weeks,
-        deload_strategy_id=strategy.id,
+        final_week_strategy_id=strategy.id,
         status=MesocycleStatus.DRAFT.value,
         sessions_completed=0,
+        draft_position=_next_draft_position(db, athlete_id),
     )
     db.add(mesocycle)
     db.flush()
 
-    _sync_weeks(db, mesocycle, number_of_weeks, deload_strategy_name)
-    _create_workout_templates(db, mesocycle.id, workout_templates)
+    _sync_weeks(db, mesocycle, number_of_weeks, final_week_strategy_name)
+    _create_workout_templates(db, mesocycle.id, workout_templates or [])
 
     db.commit()
     db.refresh(mesocycle)
@@ -215,14 +261,14 @@ def create_mesocycle(
 
 
 def _sync_weeks(
-    db: Session, mesocycle: MesocycleModel, number_of_weeks: int, deload_strategy_name: str
+    db: Session, mesocycle: MesocycleModel, number_of_weeks: int, final_week_strategy_name: str
 ) -> None:
     """Creates (or, for edit_mesocycle, reconciles) this mesocycle's Week
-    rows to match number_of_weeks/deload_strategy_name. Safe to call on an
-    existing mesocycle ONLY when _assert_not_started has already passed —
+    rows to match number_of_weeks/final_week_strategy_name. Safe to call on
+    an existing mesocycle ONLY when _assert_not_started has already passed —
     otherwise this could delete weeks real sessions reference."""
     existing_weeks = {w.week_number: w for w in mesocycle.weeks}
-    target_rpes = compute_week_target_rpes(number_of_weeks, deload_strategy_name)
+    target_rpes = compute_week_target_rpes(number_of_weeks, final_week_strategy_name)
 
     for week_number, week in list(existing_weeks.items()):
         if week_number > number_of_weeks:
@@ -231,7 +277,7 @@ def _sync_weeks(
 
     for week_number in range(1, number_of_weeks + 1):
         is_deload = (
-            deload_strategy_name in ("rest", "reduced_load")
+            final_week_strategy_name in DELOAD_FINAL_WEEKS
             and week_number == number_of_weeks
         )
         if week_number in existing_weeks:
@@ -264,19 +310,50 @@ def _create_workout_templates(
             ))
 
 
+def start_problems(db: Session, mesocycle: MesocycleModel) -> list[str]:
+    """What stops this draft from being started, as plain sentences; empty
+    when it's ready. A mesocycle needs at least one training day, every day
+    needs an exercise, and every exercise needs a week 1 plan with at least
+    one set: that's what the first sessions are measured against, and what
+    later weeks will be projected from (decided 2026-11-06, Q3)."""
+    templates = mesocycle.workout_templates
+    if not templates:
+        return ["Add at least one training day."]
+
+    problems = [f"{t.name} has no exercises." for t in templates if not t.exercises]
+
+    week_1 = next(w for w in mesocycle.weeks if w.week_number == 1)
+    planned_slot_ids = {
+        p.template_exercise_id
+        for p in db.query(ExercisePrescriptionModel)
+        .options(selectinload(ExercisePrescriptionModel.sets))
+        .filter(ExercisePrescriptionModel.week_id == week_1.id)
+        if p.sets
+    }
+    unplanned = [
+        f"{te.exercise.name} ({t.name})"
+        for t in templates
+        for te in t.exercises
+        if te.id not in planned_slot_ids
+    ]
+    if unplanned:
+        problems.append(f"Plan week 1 for: {', '.join(unplanned)}.")
+    return problems
+
+
 def start_mesocycle(db: Session, mesocycle_id: int, athlete_id: int) -> MesocycleModel:
     """Activates a DRAFT mesocycle. This is where the one-active-at-a-time
     rule is enforced now — not at creation time — so an athlete can freely
     draft up future blocks while still training a current one."""
-    mesocycle = (
-        db.query(MesocycleModel)
-        .filter(MesocycleModel.id == mesocycle_id, MesocycleModel.athlete_id == athlete_id)
-        .first()
-    )
+    mesocycle = get_mesocycle(db, mesocycle_id, athlete_id)
     if mesocycle is None:
         raise MesocycleNotFound(mesocycle_id)
     if mesocycle.status != MesocycleStatus.DRAFT.value:
         raise MesocycleNotDraft(mesocycle.status)
+
+    problems = start_problems(db, mesocycle)
+    if problems:
+        raise MesocycleNotReady(problems)
 
     _assert_no_active_mesocycle(db, athlete_id)
 
@@ -292,11 +369,11 @@ def edit_mesocycle(
     athlete_id: int,
     name: str | None = None,
     number_of_weeks: int | None = None,
-    deload_strategy_name: str | None = None,
+    final_week_strategy_name: str | None = None,
 ) -> MesocycleModel:
-    """name is always editable. number_of_weeks/deload_strategy_name are
-    foundational shape — only editable before any session has been
-    logged, since they drive the RPE ramp and total-session math."""
+    """name is always editable. number_of_weeks/final_week_strategy_name
+    are shape: only editable while the mesocycle is a draft, since they
+    drive the RPE ramp and total-session math."""
     mesocycle = get_mesocycle(db, mesocycle_id, athlete_id)
     if mesocycle is None:
         raise MesocycleNotFound(mesocycle_id)
@@ -305,23 +382,18 @@ def edit_mesocycle(
     if name is not None:
         mesocycle.name = name
 
-    if number_of_weeks is not None or deload_strategy_name is not None:
+    if number_of_weeks is not None or final_week_strategy_name is not None:
         _assert_not_started(mesocycle)
 
         new_weeks = number_of_weeks if number_of_weeks is not None else mesocycle.number_of_weeks
         if not (MIN_WEEKS <= new_weeks <= MAX_WEEKS):
             raise InvalidMesocycleLength(new_weeks)
 
-        new_strategy_name = deload_strategy_name or mesocycle.deload_strategy.name
-        if deload_strategy_name is not None:
-            strategy = (
-                db.query(DeloadStrategyModel)
-                .filter(DeloadStrategyModel.name == deload_strategy_name)
-                .first()
-            )
-            if strategy is None:
-                raise ValueError(f"Unknown deload strategy: {deload_strategy_name}")
-            mesocycle.deload_strategy_id = strategy.id
+        new_strategy_name = final_week_strategy_name or mesocycle.final_week_strategy.name
+        if final_week_strategy_name is not None:
+            mesocycle.final_week_strategy_id = _find_final_week_strategy(
+                db, final_week_strategy_name
+            ).id
 
         mesocycle.number_of_weeks = new_weeks
         _sync_weeks(db, mesocycle, new_weeks, new_strategy_name)
@@ -333,8 +405,12 @@ def edit_mesocycle(
 
 def stop_mesocycle(db: Session, mesocycle_id: int, athlete_id: int, keep_as_history: bool) -> None:
     """keep_as_history=True marks it ABANDONED (visible in history, per the
-    athlete's choice); False deletes it outright. Only valid for an ACTIVE
-    mesocycle — a draft should just be deleted directly."""
+    athlete's choice); False deletes it outright, sessions included. Only
+    valid for an ACTIVE mesocycle — a draft should just be deleted directly.
+
+    A workout still in progress is closed as abandoned. Left open, it could
+    still be logged into and completed, which would count a session on a
+    mesocycle that has already ended."""
     mesocycle = (
         db.query(MesocycleModel)
         .filter(MesocycleModel.id == mesocycle_id, MesocycleModel.athlete_id == athlete_id)
@@ -346,6 +422,10 @@ def stop_mesocycle(db: Session, mesocycle_id: int, athlete_id: int, keep_as_hist
         raise MesocycleNotDraft(mesocycle.status)  # reused: "not in the expected state"
 
     if keep_as_history:
+        db.query(WorkoutSessionModel).filter(
+            WorkoutSessionModel.mesocycle_id == mesocycle.id,
+            WorkoutSessionModel.status == "in_progress",
+        ).update({"status": "abandoned"})
         mesocycle.status = MesocycleStatus.ABANDONED.value
         db.commit()
     else:
@@ -364,7 +444,7 @@ def copy_mesocycle(db: Session, source_mesocycle_id: int, athlete_id: int, new_n
     if source is None:
         raise MesocycleNotFound(source_mesocycle_id)
 
-    strategy_name = source.deload_strategy.name
+    strategy_name = source.final_week_strategy.name
     templates = [
         WorkoutTemplateInput(
             name=t.name,
@@ -379,7 +459,7 @@ def copy_mesocycle(db: Session, source_mesocycle_id: int, athlete_id: int, new_n
         athlete_id=athlete_id,
         name=new_name,
         number_of_weeks=source.number_of_weeks,
-        deload_strategy_name=strategy_name,
+        final_week_strategy_name=strategy_name,
         workout_templates=templates,
     )
 
@@ -411,7 +491,7 @@ def get_mesocycle(db: Session, mesocycle_id: int, athlete_id: int) -> MesocycleM
     return (
         db.query(MesocycleModel)
         .options(
-            selectinload(MesocycleModel.deload_strategy),
+            selectinload(MesocycleModel.final_week_strategy),
             selectinload(MesocycleModel.weeks),
             selectinload(MesocycleModel.workout_templates)
             .selectinload(WorkoutTemplateModel.exercises)
@@ -423,12 +503,48 @@ def get_mesocycle(db: Session, mesocycle_id: int, athlete_id: int) -> MesocycleM
 
 
 def list_athlete_mesocycles(db: Session, athlete_id: int) -> list[MesocycleModel]:
-    return (
+    """In the order Home shows them: the active mesocycle first, then drafts
+    in the athlete's chosen order (the first is up next), then finished
+    ones, newest first."""
+    rows = db.query(MesocycleModel).filter(MesocycleModel.athlete_id == athlete_id).all()
+    status_rank = {MesocycleStatus.ACTIVE.value: 0, MesocycleStatus.DRAFT.value: 1}
+
+    def sort_key(m: MesocycleModel) -> tuple[int, int, int]:
+        is_draft = m.status == MesocycleStatus.DRAFT.value
+        return (status_rank.get(m.status, 2), m.draft_position if is_draft else 0, -m.id)
+
+    return sorted(rows, key=sort_key)
+
+
+def reorder_draft(
+    db: Session, mesocycle_id: int, athlete_id: int, new_position: int
+) -> list[MesocycleModel]:
+    """Moves a draft to new_position (1 = up next) among the athlete's
+    drafts, and returns the drafts in their new order. Positions are
+    renumbered 1..n each time, so gaps left by started or deleted drafts
+    disappear."""
+    mesocycle = (
         db.query(MesocycleModel)
-        .filter(MesocycleModel.athlete_id == athlete_id)
-        .order_by(MesocycleModel.id.desc())
-        .all()
+        .filter(MesocycleModel.id == mesocycle_id, MesocycleModel.athlete_id == athlete_id)
+        .first()
     )
+    if mesocycle is None:
+        raise MesocycleNotFound(mesocycle_id)
+    if mesocycle.status != MesocycleStatus.DRAFT.value:
+        raise MesocycleNotDraft(mesocycle.status)
+
+    drafts = [
+        m for m in list_athlete_mesocycles(db, athlete_id)
+        if m.status == MesocycleStatus.DRAFT.value
+    ]
+    drafts.remove(mesocycle)
+    clamped_position = max(1, min(new_position, len(drafts) + 1))
+    drafts.insert(clamped_position - 1, mesocycle)
+    for position, m in enumerate(drafts, start=1):
+        m.draft_position = position
+
+    db.commit()
+    return drafts
 
 
 def total_required_sessions(mesocycle: MesocycleModel) -> int:
@@ -440,7 +556,7 @@ def total_required_sessions(mesocycle: MesocycleModel) -> int:
     week (just lighter), so it counts like any other week."""
     training_days_per_week = len(mesocycle.workout_templates)
     effective_weeks = mesocycle.number_of_weeks
-    if mesocycle.deload_strategy.name == "rest":
+    if mesocycle.final_week_strategy.name == "rest":
         effective_weeks -= 1
     return effective_weeks * training_days_per_week
 
@@ -461,6 +577,14 @@ def current_position(mesocycle: MesocycleModel) -> tuple[int, WorkoutTemplateMod
     next_template_index = mesocycle.sessions_completed % training_days_per_week
     next_template = mesocycle.workout_templates[next_template_index]
     return current_week_number, next_template
+
+
+def day_number(mesocycle: MesocycleModel, workout_template_id: int) -> int:
+    """A training day's place in the weekly rotation, counting from 1 — the
+    "Day 2" in "Week 3 · Day 2 of 4". Counted from the rotation order rather
+    than read from order_in_split, which callers set and may leave gaps in."""
+    ids = [t.id for t in mesocycle.workout_templates]
+    return ids.index(workout_template_id) + 1
 
 
 # --- Workout templates & template exercises ---
@@ -695,8 +819,26 @@ def add_prescription(
     )
     if template_exercise is None or template_exercise.workout_template.mesocycle.athlete_id != athlete_id:
         raise TemplateExerciseNotFound(template_exercise_id)
-    _assert_mutable(template_exercise.workout_template.mesocycle)
-    _assert_week_not_trained(db, week_id)
+    mesocycle = template_exercise.workout_template.mesocycle
+    _assert_mutable(mesocycle)
+
+    # Without this, a week from any mesocycle (even another athlete's) could
+    # be attached to this slot.
+    week = db.query(WeekModel).filter(WeekModel.id == week_id).first()
+    if week is None or week.mesocycle_id != mesocycle.id:
+        raise WeekNotInMesocycle(week_id)
+    _assert_slot_week_not_trained(db, template_exercise, week_id)
+
+    already_planned = (
+        db.query(ExercisePrescriptionModel)
+        .filter(
+            ExercisePrescriptionModel.template_exercise_id == template_exercise_id,
+            ExercisePrescriptionModel.week_id == week_id,
+        )
+        .first()
+    )
+    if already_planned is not None:
+        raise PrescriptionAlreadyExists(already_planned.id)
 
     set_types_by_name = {s.name: s for s in db.query(SetTypeModel).all()}
     tempos_by_name = {t.name: t for t in db.query(TempoModel).all()}
@@ -736,7 +878,7 @@ def edit_prescription_notes(
 
     mesocycle = prescription.template_exercise.workout_template.mesocycle
     _assert_mutable(mesocycle)
-    _assert_week_not_trained(db, prescription.week_id)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
     prescription.notes = notes
     db.commit()
@@ -755,7 +897,7 @@ def remove_prescription(db: Session, exercise_prescription_id: int, athlete_id: 
 
     mesocycle = prescription.template_exercise.workout_template.mesocycle
     _assert_mutable(mesocycle)
-    _assert_week_not_trained(db, prescription.week_id)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
     db.delete(prescription)
     db.commit()
@@ -774,7 +916,7 @@ def add_set_to_prescription(
 
     mesocycle = prescription.template_exercise.workout_template.mesocycle
     _assert_mutable(mesocycle)
-    _assert_week_not_trained(db, prescription.week_id)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
     set_types_by_name = {s.name: s for s in db.query(SetTypeModel).all()}
     tempos_by_name = {t.name: t for t in db.query(TempoModel).all()}
@@ -811,7 +953,7 @@ def remove_set_from_prescription(db: Session, set_prescription_id: int, athlete_
     prescription = set_prescription.exercise_prescription
     mesocycle = prescription.template_exercise.workout_template.mesocycle
     _assert_mutable(mesocycle)
-    _assert_week_not_trained(db, prescription.week_id)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
     exercise_prescription_id = set_prescription.exercise_prescription_id
     db.delete(set_prescription)
@@ -858,7 +1000,7 @@ def edit_set_in_prescription(
     prescription = set_prescription.exercise_prescription
     mesocycle = prescription.template_exercise.workout_template.mesocycle
     _assert_mutable(mesocycle)
-    _assert_week_not_trained(db, prescription.week_id)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
     if set_type is not None:
         set_type_row = db.query(SetTypeModel).filter(SetTypeModel.name == set_type).first()

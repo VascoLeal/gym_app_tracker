@@ -2,9 +2,10 @@
 SQLAlchemy ORM models: Mesocycle (athlete-owned, no Program layer) down
 through SetPrescription.
 
-deload_strategy is a reference table (like set_types/tempos/etc.) because
-it's genuinely expected to grow — the author already flagged wanting a
-future "prehab exercises" option alongside rest/reduced_load. status is
+final_week_strategy (called deload_strategy until 2026-12) is a reference
+table (like set_types/tempos/etc.) because it's genuinely expected to grow:
+strength_test is planned, and the author has mentioned a "prehab" option.
+It was renamed because not every final week is a deload. status is
 a plain validated string, NOT a reference table: every new status value
 would require new application code to handle its transitions anyway, so
 a table wouldn't buy the same code-free extensibility it does for content
@@ -19,8 +20,10 @@ from app.infrastructure.exercise_models import ExerciseModel, SetTypeModel, Temp
 from app.infrastructure.models import AthleteModel
 
 
-class DeloadStrategyModel(Base):
-    __tablename__ = "deload_strategies"
+class FinalWeekStrategyModel(Base):
+    """normal / reduced_load / rest: what the mesocycle's last week does."""
+
+    __tablename__ = "final_week_strategies"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(50), unique=True)
@@ -33,12 +36,15 @@ class MesocycleModel(Base):
     athlete_id: Mapped[int] = mapped_column(ForeignKey("athletes.id"))
     name: Mapped[str] = mapped_column(String(200))
     number_of_weeks: Mapped[int] = mapped_column(Integer)
-    deload_strategy_id: Mapped[int] = mapped_column(ForeignKey("deload_strategies.id"))
+    final_week_strategy_id: Mapped[int] = mapped_column(ForeignKey("final_week_strategies.id"))
     status: Mapped[str] = mapped_column(String(20), default="active")
     sessions_completed: Mapped[int] = mapped_column(Integer, default=0)
+    # Where this draft sits in the athlete's list of drafts on Home; the
+    # lowest number is "up next". Only meaningful while status is draft.
+    draft_position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     athlete: Mapped[AthleteModel] = relationship()
-    deload_strategy: Mapped[DeloadStrategyModel] = relationship()
+    final_week_strategy: Mapped[FinalWeekStrategyModel] = relationship()
     weeks: Mapped[list["WeekModel"]] = relationship(
         back_populates="mesocycle", cascade="all, delete-orphan",
         order_by="WeekModel.week_number",

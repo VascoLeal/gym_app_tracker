@@ -17,6 +17,7 @@ from app.api.schemas import (
     MesocycleResponse,
     MesocycleStopRequest,
     PrescriptionCreateRequest,
+    ReorderDraftRequest,
     ReorderTemplateExerciseRequest,
     ReorderWorkoutTemplateRequest,
     SetPrescriptionResponse,
@@ -32,11 +33,15 @@ from app.application.mesocycle_service import (
     MesocycleLocked,
     MesocycleNotDraft,
     MesocycleNotFound,
+    MesocycleNotReady,
     MesocycleStillActive,
+    PrescriptionAlreadyExists,
     SetPrescriptionInput,
     SetPrescriptionNotFound,
+    SlotWeekAlreadyTrained,
     TemplateExerciseNotFound,
-    WeekAlreadyTrained,
+    UnknownFinalWeekStrategy,
+    WeekNotInMesocycle,
     WorkoutTemplateInput,
     WorkoutTemplateNotFound,
     add_prescription,
@@ -46,6 +51,7 @@ from app.application.mesocycle_service import (
     copy_mesocycle,
     create_mesocycle,
     current_position,
+    day_number,
     delete_mesocycle,
     edit_mesocycle,
     edit_prescription_notes,
@@ -59,6 +65,7 @@ from app.application.mesocycle_service import (
     remove_set_from_prescription,
     remove_template_exercise,
     remove_workout_template,
+    reorder_draft,
     reorder_template_exercise,
     reorder_workout_template,
     start_mesocycle,
@@ -93,10 +100,12 @@ def _mesocycle_to_response(db: Session, m: MesocycleModel) -> MesocycleResponse:
         athlete_id=m.athlete_id,
         name=m.name,
         number_of_weeks=m.number_of_weeks,
-        deload_strategy=m.deload_strategy.name,
+        final_week_strategy=m.final_week_strategy.name,
         status=m.status,
         sessions_completed=m.sessions_completed,
         current_week_number=week_number,
+        current_day_number=day_number(m, next_template.id) if next_template else None,
+        training_days_per_week=len(m.workout_templates),
         next_workout_template_id=next_template.id if next_template else None,
         in_progress_session_id=_in_progress_session_id(db, m.id),
         weeks=[
@@ -153,7 +162,17 @@ def _exercise_prescription_response(prescription) -> ExercisePrescriptionRespons
 
 
 _LOCKED_DETAIL = "This mesocycle is completed/abandoned and can't be edited."
-_WEEK_TRAINED_DETAIL = "A session has already been completed for this week — its plan is locked."
+_WEEK_TRAINED_DETAIL = (
+    "This day's workout for that week is already done, so its plan is locked."
+)
+_LENGTH_DETAIL = "Mesocycle length must be between 4 and 12 weeks."
+
+
+def _unknown_strategy(exc: UnknownFinalWeekStrategy) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail=f"Unknown final week strategy: '{exc.args[0]}'.",
+    )
 
 
 # --- Mesocycle lifecycle ---
@@ -177,7 +196,7 @@ def create_mesocycle_route(
             athlete_id=current_athlete.id,
             name=body.name,
             number_of_weeks=body.number_of_weeks,
-            deload_strategy_name=body.deload_strategy,
+            final_week_strategy_name=body.final_week_strategy,
             workout_templates=[
                 WorkoutTemplateInput(t.name, t.order_in_split, t.exercise_ids)
                 for t in body.workout_templates
@@ -185,9 +204,10 @@ def create_mesocycle_route(
         )
     except InvalidMesocycleLength as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Mesocycle length must be between 4 and 12 weeks.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_LENGTH_DETAIL
         ) from exc
+    except UnknownFinalWeekStrategy as exc:
+        raise _unknown_strategy(exc) from exc
 
     return _mesocycle_to_response(db, mesocycle)
 
@@ -209,6 +229,11 @@ def start_mesocycle_route(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Mesocycle is '{exc.args[0]}', not draft — only drafts can be started.",
         ) from exc
+    except MesocycleNotReady as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Can't start yet. " + " ".join(exc.args[0]),
+        ) from exc
     except AthleteAlreadyHasActiveMesocycle as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -228,7 +253,8 @@ def edit_mesocycle_route(
     try:
         mesocycle = edit_mesocycle(
             db, mesocycle_id, current_athlete.id, name=body.name,
-            number_of_weeks=body.number_of_weeks, deload_strategy_name=body.deload_strategy,
+            number_of_weeks=body.number_of_weeks,
+            final_week_strategy_name=body.final_week_strategy,
         )
     except MesocycleNotFound as exc:
         raise HTTPException(
@@ -239,13 +265,14 @@ def edit_mesocycle_route(
     except MesocycleAlreadyStarted as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Can't change length or deload strategy after the mesocycle has started.",
+            detail="Can't change length or final week after the mesocycle has started.",
         ) from exc
     except InvalidMesocycleLength as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Mesocycle length must be between 4 and 12 weeks.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_LENGTH_DETAIL
         ) from exc
+    except UnknownFinalWeekStrategy as exc:
+        raise _unknown_strategy(exc) from exc
     return _mesocycle_to_response(db, mesocycle)
 
 
@@ -270,9 +297,35 @@ def list_my_mesocycles_route(
 ) -> list[MesocycleResponse]:
     """No athlete_id in the URL — this always means "mine." There's no
     coach/admin view of someone else's mesocycles yet (that's the deferred
-    Future Capabilities item), so there's nothing else it could mean."""
+    Future Capabilities item), so there's nothing else it could mean.
+
+    Ordered as Home shows them: active, then drafts in the athlete's order
+    (the first draft is up next), then finished ones newest first."""
     mesocycles = list_athlete_mesocycles(db, current_athlete.id)
     return [_mesocycle_to_response(db, m) for m in mesocycles]
+
+
+@router.patch("/mesocycles/{mesocycle_id}/order", response_model=list[MesocycleResponse])
+def reorder_draft_route(
+    mesocycle_id: int,
+    body: ReorderDraftRequest,
+    db: Session = Depends(get_db),
+    current_athlete: AthleteModel = Depends(get_current_athlete),
+) -> list[MesocycleResponse]:
+    """Moves a draft within the athlete's list of drafts (1 = up next).
+    Returns the drafts in their new order."""
+    try:
+        drafts = reorder_draft(db, mesocycle_id, current_athlete.id, body.new_position)
+    except MesocycleNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+        ) from exc
+    except MesocycleNotDraft as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Mesocycle is '{exc.args[0]}'; only drafts can be reordered.",
+        ) from exc
+    return [_mesocycle_to_response(db, m) for m in drafts]
 
 
 @router.post("/mesocycles/{mesocycle_id}/stop", status_code=status.HTTP_204_NO_CONTENT)
@@ -592,9 +645,19 @@ def add_prescription_route(
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
-    except WeekAlreadyTrained as exc:
+    except WeekNotInMesocycle as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="That week isn't part of this exercise's mesocycle.",
+        ) from exc
+    except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
+        ) from exc
+    except PrescriptionAlreadyExists as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This exercise already has a plan for that week. Edit it instead.",
         ) from exc
     return ExercisePrescriptionResponse(
         id=prescription.id,
@@ -633,7 +696,7 @@ def edit_prescription_notes_route(
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
-    except WeekAlreadyTrained as exc:
+    except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
@@ -668,7 +731,7 @@ def remove_prescription_route(
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
-    except WeekAlreadyTrained as exc:
+    except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
@@ -699,7 +762,7 @@ def add_set_route(
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
-    except WeekAlreadyTrained as exc:
+    except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
@@ -726,7 +789,7 @@ def edit_set_route(
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
-    except WeekAlreadyTrained as exc:
+    except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
@@ -751,7 +814,7 @@ def remove_set_route(
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
-    except WeekAlreadyTrained as exc:
+    except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc

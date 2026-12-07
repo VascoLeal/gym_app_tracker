@@ -12,32 +12,13 @@ import {
   type WorkoutSession,
 } from "../api/sessions";
 import { SET_TYPE_LABELS, WARMUP_SET } from "../constants";
+import { describePerformed, describeTarget, positionLabel, repRangeLabel } from "../format";
 
 interface LoggedValues {
   weight: number | null;
   reps: number;
   rpe: number | null;
   notes: string;
-}
-
-function describeTarget(prescribed: PrescribedSet): string {
-  const reps =
-    prescribed.rep_range_min === prescribed.rep_range_max
-      ? `${prescribed.rep_range_min} reps`
-      : `${prescribed.rep_range_min}–${prescribed.rep_range_max} reps`;
-  return [
-    prescribed.target_weight != null ? `${prescribed.target_weight} kg` : null,
-    reps,
-    prescribed.target_rpe != null ? `RPE ${prescribed.target_rpe}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function describePerformed(performed: SetPerformance): string {
-  const weight = performed.actual_weight != null ? `${performed.actual_weight} kg × ` : "";
-  const rpe = performed.actual_rpe != null ? ` @ RPE ${performed.actual_rpe}` : "";
-  return `${weight}${performed.actual_reps ?? "–"}${rpe}`;
 }
 
 function SetHeading({ prescribed, label }: { prescribed: PrescribedSet | null; label: string }) {
@@ -97,9 +78,7 @@ function SetForm({
   }
 
   const repsHint = prescribed
-    ? prescribed.rep_range_min === prescribed.rep_range_max
-      ? `${prescribed.rep_range_min}`
-      : `${prescribed.rep_range_min}–${prescribed.rep_range_max}`
+    ? repRangeLabel(prescribed.rep_range_min, prescribed.rep_range_max)
     : "";
 
   return (
@@ -333,7 +312,10 @@ export function WorkoutPage({
 
   return (
     <div className="workout-screen">
-      <h1>Workout</h1>
+      <h1>{session.workout_template_name}</h1>
+      <p className="screen-subtitle">
+        {positionLabel(session.week_number, session.day_number, session.training_days_per_week)}
+      </p>
       {error && <p className="auth-error">{error}</p>}
 
       {session.performed_exercises

@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.seed_data import seed
+from tests.planning import plan_and_start
 
 
 @pytest.fixture()
@@ -60,12 +61,13 @@ def exercise_ids(client):
 
 @pytest.fixture()
 def mesocycle(client, athlete_id, exercise_ids):
-    created = client.post(
+    """A draft; _start_session starts it once the test has planned week 1."""
+    return client.post(
         "/mesocycles",
         json={
             "name": "Block 1",
             "number_of_weeks": 4,
-            "deload_strategy": "reduced_load",
+            "final_week_strategy": "reduced_load",
             "workout_templates": [
                 {
                     "name": "Push A", "order_in_split": 1,
@@ -78,7 +80,16 @@ def mesocycle(client, athlete_id, exercise_ids):
             ],
         },
     ).json()
-    return client.post(f"/mesocycles/{created['id']}/start").json()
+
+
+def _start_session(client, mesocycle_id):
+    """Starts the mesocycle the first time it's needed, then its next
+    session. Tests plan week 1 on the draft first, since a mesocycle can't
+    start without it; any slot left unplanned gets a default set."""
+    mesocycle = client.get(f"/mesocycles/{mesocycle_id}").json()
+    if mesocycle["status"] == "draft":
+        assert plan_and_start(client, mesocycle).status_code == 200
+    return client.post(f"/mesocycles/{mesocycle_id}/sessions/start")
 
 
 def _add_prescription(client, mesocycle, template_name, week_number):
@@ -109,7 +120,7 @@ def test_start_session_uses_current_position_and_prepopulates_slots(
 ):
     slot, prescription = _add_prescription(client, mesocycle, "Push A", 1)
 
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
 
     assert session["status"] == "in_progress"
     assert session["workout_template_id"] == next(
@@ -125,14 +136,14 @@ def test_start_session_uses_current_position_and_prepopulates_slots(
 
 def test_cannot_start_second_session_while_one_in_progress(client, mesocycle):
     _add_prescription(client, mesocycle, "Push A", 1)
-    client.post(f"/mesocycles/{mesocycle['id']}/sessions/start")
-    response = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start")
+    _start_session(client, mesocycle['id'])
+    response = _start_session(client, mesocycle['id'])
     assert response.status_code == 409
 
 
 def test_log_sets_and_complete_advances_sessions_completed(client, mesocycle):
     _add_prescription(client, mesocycle, "Push A", 1)
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
     performed_exercise_id = session["performed_exercises"][0]["id"]
     prescribed = session["performed_exercises"][0]["prescribed_sets"]
 
@@ -159,7 +170,7 @@ def test_log_sets_and_complete_advances_sessions_completed(client, mesocycle):
 
 def test_abandon_session_does_not_advance_sessions_completed(client, mesocycle):
     _add_prescription(client, mesocycle, "Push A", 1)
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
 
     abandoned = client.post(f"/workout-sessions/{session['id']}/abandon").json()
     assert abandoned["status"] == "abandoned"
@@ -168,14 +179,14 @@ def test_abandon_session_does_not_advance_sessions_completed(client, mesocycle):
     assert updated_mesocycle["sessions_completed"] == 0
 
     # A new session can now be started (the old one is no longer "in progress").
-    retry = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start")
+    retry = _start_session(client, mesocycle['id'])
     assert retry.status_code == 201
 
 
 def test_log_set_rejects_a_set_prescription_id_from_a_different_slot(client, mesocycle):
     _, push_prescription = _add_prescription(client, mesocycle, "Push A", 1)
     _, pull_prescription = _add_prescription(client, mesocycle, "Pull A", 1)
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
     # Only Push A is in this session — it's next in the rotation.
     performed_exercise_id = session["performed_exercises"][0]["id"]
 
@@ -205,7 +216,7 @@ def test_log_set_rejects_a_set_prescription_id_from_a_different_slot(client, mes
 
 def test_exercise_swap_is_allowed_at_the_data_level(client, mesocycle, exercise_ids):
     _add_prescription(client, mesocycle, "Push A", 1)
-    session = client.post(f"/mesocycles/{mesocycle['id']}/sessions/start").json()
+    session = _start_session(client, mesocycle['id']).json()
     performed_exercise_id = session["performed_exercises"][0]["id"]
 
     # Directly verify the schema allows a different exercise than planned —
