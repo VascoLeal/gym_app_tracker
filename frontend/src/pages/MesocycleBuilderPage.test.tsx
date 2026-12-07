@@ -110,6 +110,7 @@ describe("MesocycleBuilderPage", () => {
       ["normal", "Normal week"],
       ["reduced_load", "Reduced load (deload)"],
       ["rest", "Rest (deload)"],
+      ["strength_test", "Strength test"],
     ]);
   });
 });

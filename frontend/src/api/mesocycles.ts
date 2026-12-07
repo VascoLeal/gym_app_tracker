@@ -59,6 +59,11 @@ export interface ExercisePrescription {
   template_exercise_id: number;
   week_id: number;
   notes: string;
+  // Who owns the week's plan: the athlete (typed or edited), or the
+  // progression engine, as a preview ("projected") or after a workout
+  // ("adjusted"). reason is the engine's explanation, null for the athlete's.
+  source: "athlete" | "projected" | "adjusted";
+  reason: string | null;
   sets: SetPrescription[];
 }
 
