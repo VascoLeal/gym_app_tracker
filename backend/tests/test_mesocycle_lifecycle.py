@@ -107,9 +107,12 @@ def test_create_mesocycle_starts_as_draft_with_weeks_generated(
 
 
 def test_mesocycle_length_out_of_range_is_rejected(client, athlete_id, exercise_ids):
-    payload = _mesocycle_payload(athlete_id, exercise_ids, weeks=20)
-    response = client.post("/mesocycles", json=payload)
-    assert response.status_code == 422
+    # 1 to 52 weeks since N2 (2026-12-08); more cases in test_mesocycle_details.py.
+    for weeks in (0, 53):
+        payload = _mesocycle_payload(athlete_id, exercise_ids, weeks=weeks)
+        response = client.post("/mesocycles", json=payload)
+        assert response.status_code == 422
+        assert response.json()["detail"] == "A mesocycle can be 1 to 52 weeks long."
 
 
 def test_can_create_multiple_drafts_while_one_is_active(client, athlete_id, exercise_ids):

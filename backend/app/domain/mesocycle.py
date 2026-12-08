@@ -29,7 +29,7 @@ class Mesocycle:
     id: int | None
     athlete_id: int
     name: str
-    number_of_weeks: int  # 4-12
+    number_of_weeks: int  # MIN_WEEKS to MAX_WEEKS, see shape_problem
     # What the last week does: "normal" | "reduced_load" | "rest" |
     # "strength_test" (table-backed, see infra). Only reduced_load and rest
     # make it a deload week.
@@ -125,4 +125,23 @@ def set_problem(rep_range_min: int, rep_range_max: int, target_weight: float | N
         return "A rep range's lower number can't be above its upper one."
     if target_weight is not None and not 0 <= target_weight <= MAX_WEIGHT:
         return f"A weight must be between 0 and {MAX_WEIGHT} kg."
+    return None
+
+
+# How long a mesocycle can be, in weeks: anything up to a year (decided
+# 2026-12-08, replacing 4 to 12). Like the set limits, these catch slips
+# rather than encode a training rule.
+MIN_WEEKS = 1
+MAX_WEEKS = 52
+
+
+def shape_problem(number_of_weeks: int, final_week_strategy: str) -> str | None:
+    """What's wrong with a mesocycle's length and final week, in words for
+    the athlete, or None if nothing is. A 1-week mesocycle can only end with
+    a normal week: its only week is week 1, which the athlete plans, so
+    there's no separate last week to deload or test in."""
+    if not MIN_WEEKS <= number_of_weeks <= MAX_WEEKS:
+        return f"A mesocycle can be {MIN_WEEKS} to {MAX_WEEKS} weeks long."
+    if number_of_weeks == 1 and final_week_strategy != "normal":
+        return "A 1-week mesocycle has no separate final week, so its final week can only be Normal."
     return None

@@ -10,6 +10,7 @@ from app.domain.mesocycle import (
     MesocycleStatus,
     SetPrescription,
     set_problem,
+    shape_problem,
 )
 from app.domain.progression import Source
 from app.infrastructure.exercise_models import SetTypeModel, TempoModel
@@ -24,9 +25,6 @@ from app.infrastructure.mesocycle_models import (
 )
 from app.infrastructure.session_models import WorkoutSessionModel
 
-MIN_WEEKS = 4
-MAX_WEEKS = 12
-
 _LOCKED_STATUSES = (MesocycleStatus.COMPLETED.value, MesocycleStatus.ABANDONED.value)
 
 # Final-week strategies that turn the last week into a deload week. "normal"
@@ -34,7 +32,10 @@ _LOCKED_STATUSES = (MesocycleStatus.COMPLETED.value, MesocycleStatus.ABANDONED.v
 DELOAD_FINAL_WEEKS = ("rest", "reduced_load")
 
 
-class InvalidMesocycleLength(Exception):
+class InvalidMesocycleShape(Exception):
+    """Raised for a length out of range, or a final week a mesocycle of that
+    length can't have. Its message is written for the athlete (see
+    domain/mesocycle.py's shape_problem), and the app shows it as it is."""
     pass
 
 
@@ -49,6 +50,8 @@ class MesocycleNotReady(Exception):
 
 
 class AthleteAlreadyHasActiveMesocycle(Exception):
+    """args[0] is the running mesocycle's name, so the refusal can say
+    which one to stop."""
     pass
 
 
@@ -150,7 +153,12 @@ def compute_week_target_rpes(
     reduced-load final week ramp 7, 8, 8, 9, 9, 10, 10 (decided 2026-12-07).
     A "rest" or "reduced_load" deload week gets no target at all. "normal"
     and "strength_test" have no deload week, so every week is part of the
-    ramp and a strength test lands on RPE 10."""
+    ramp and a strength test lands on RPE 10.
+
+    A block with a single training week (1 week, or 2 ending in a deload)
+    has nothing to ramp over, so that week stays at the ramp's start, 7, as
+    week 1 does in every other block (decided 2026-12-08, when lengths
+    under 4 weeks became possible)."""
     has_deload_week = final_week_strategy_name in DELOAD_FINAL_WEEKS
     non_deload_weeks = number_of_weeks - 1 if has_deload_week else number_of_weeks
 
@@ -158,7 +166,7 @@ def compute_week_target_rpes(
     for week_number in range(1, non_deload_weeks + 1):
         week_index = week_number - 1
         if non_deload_weeks == 1:
-            rpe = Fraction(10)
+            rpe = Fraction(7)
         else:
             # Exact fractions, so a ramp value of 8.5 is exactly a half.
             rpe = 7 + Fraction(3 * week_index, non_deload_weeks - 1)
@@ -183,7 +191,7 @@ def _assert_no_active_mesocycle(db: Session, athlete_id: int) -> None:
         .first()
     )
     if existing is not None:
-        raise AthleteAlreadyHasActiveMesocycle(existing.id)
+        raise AthleteAlreadyHasActiveMesocycle(existing.name)
 
 
 def _assert_not_started(mesocycle: MesocycleModel) -> None:
@@ -263,10 +271,10 @@ def create_mesocycle(
     weeks, plus any workout templates and exercise slots given. Training
     days are optional here: the app creates the draft first and adds days
     afterwards, and start_mesocycle refuses a draft that still has none."""
-    if not (MIN_WEEKS <= number_of_weeks <= MAX_WEEKS):
-        raise InvalidMesocycleLength(number_of_weeks)
-
     strategy = _find_final_week_strategy(db, final_week_strategy_name)
+    problem = shape_problem(number_of_weeks, final_week_strategy_name)
+    if problem is not None:
+        raise InvalidMesocycleShape(problem)
 
     mesocycle = MesocycleModel(
         athlete_id=athlete_id,
@@ -399,9 +407,11 @@ def edit_mesocycle(
     number_of_weeks: int | None = None,
     final_week_strategy_name: str | None = None,
 ) -> MesocycleModel:
-    """name is always editable. number_of_weeks/final_week_strategy_name
-    are shape: only editable while the mesocycle is a draft, since they
-    drive the RPE ramp and total-session math."""
+    """name is editable until the mesocycle ends. number_of_weeks and
+    final_week_strategy_name are shape: only editable while the mesocycle is
+    a draft, since they drive the RPE ramp and total-session math.
+    Shortening a draft deletes the weeks past its new end, plans included;
+    the app asks first when any of those plans is the athlete's own."""
     mesocycle = get_mesocycle(db, mesocycle_id, athlete_id)
     if mesocycle is None:
         raise MesocycleNotFound(mesocycle_id)
@@ -414,15 +424,15 @@ def edit_mesocycle(
         _assert_not_started(mesocycle)
 
         new_weeks = number_of_weeks if number_of_weeks is not None else mesocycle.number_of_weeks
-        if not (MIN_WEEKS <= new_weeks <= MAX_WEEKS):
-            raise InvalidMesocycleLength(new_weeks)
-
         new_strategy_name = final_week_strategy_name or mesocycle.final_week_strategy.name
-        if final_week_strategy_name is not None:
-            mesocycle.final_week_strategy_id = _find_final_week_strategy(
-                db, final_week_strategy_name
-            ).id
+        new_strategy = _find_final_week_strategy(db, new_strategy_name)
+        # Checked on the result, so a 4-week draft ending in Rest can't be
+        # shortened to 1 week without also choosing Normal.
+        problem = shape_problem(new_weeks, new_strategy_name)
+        if problem is not None:
+            raise InvalidMesocycleShape(problem)
 
+        mesocycle.final_week_strategy_id = new_strategy.id
         mesocycle.number_of_weeks = new_weeks
         _sync_weeks(db, mesocycle, new_weeks, new_strategy_name)
         # The length and final week shape every later week (§9, 4).

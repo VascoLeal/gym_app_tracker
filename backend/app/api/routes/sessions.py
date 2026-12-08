@@ -41,6 +41,15 @@ from app.infrastructure.session_models import SetPerformanceModel, WorkoutSessio
 router = APIRouter(tags=["sessions"])
 
 
+def _not_in_progress_detail(status_name: str) -> str:
+    """Completing or closing a workout that's no longer in progress: usually
+    a second tap, or a screen that's out of date. In the app's words, with
+    no internal status names (N2, B2)."""
+    if status_name == "completed":
+        return "This workout is already completed."
+    return "This workout has been closed."
+
+
 def _logged_set_response(s: SetPerformanceModel) -> SetPerformanceResponse:
     return SetPerformanceResponse(
         id=s.id, set_prescription_id=s.set_prescription_id, set_number=s.set_number,
@@ -145,17 +154,17 @@ def start_session_route(
     except MesocycleNotActive as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Mesocycle is not active.",
+            detail="Workouts can only be started in a running mesocycle.",
         ) from exc
     except SessionAlreadyInProgress as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"A session is already in progress (id={exc.args[0]}).",
+            detail=f"The {exc.args[0]} workout is already in progress. Continue it instead.",
         ) from exc
     except MesocycleAlreadyComplete as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This mesocycle has no remaining sessions.",
+            detail="This mesocycle has no workouts left.",
         ) from exc
 
     return _session_to_response(db, workout_session)
@@ -170,7 +179,7 @@ def get_session_route(
     workout_session = get_session(db, session_id, current_athlete.id)
     if workout_session is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Session not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workout not found."
         )
     return _session_to_response(db, workout_session)
 
@@ -199,12 +208,12 @@ def log_set_route(
         )
     except SessionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found in this session."
+            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found in this workout."
         ) from exc
     except SetPrescriptionMismatch as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="set_prescription_id doesn't belong to this exercise's slot for this week.",
+            detail="This set isn't in this week's plan any more. Go back and open the workout again.",
         ) from exc
     except InvalidLoggedSet as exc:
         raise HTTPException(
@@ -282,12 +291,12 @@ def complete_session_route(
         workout_session = complete_session(db, session_id, current_athlete.id)
     except SessionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Session not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workout not found."
         ) from exc
     except InvalidSessionState as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Session is '{exc.args[0]}', not in progress.",
+            detail=_not_in_progress_detail(exc.args[0]),
         ) from exc
     return _session_to_response(db, workout_session)
 
@@ -302,11 +311,11 @@ def abandon_session_route(
         workout_session = abandon_session(db, session_id, current_athlete.id)
     except SessionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Session not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail="Workout not found."
         ) from exc
     except InvalidSessionState as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Session is '{exc.args[0]}', not in progress.",
+            detail=_not_in_progress_detail(exc.args[0]),
         ) from exc
     return _session_to_response(db, workout_session)

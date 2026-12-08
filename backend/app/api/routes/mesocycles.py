@@ -29,7 +29,7 @@ from app.api.schemas import (
 from app.application.mesocycle_service import (
     AthleteAlreadyHasActiveMesocycle,
     ExercisePrescriptionNotFound,
-    InvalidMesocycleLength,
+    InvalidMesocycleShape,
     InvalidSets,
     MesocycleAlreadyStarted,
     MesocycleLocked,
@@ -177,22 +177,51 @@ def _exercise_prescription_response(p: ExercisePrescription) -> ExercisePrescrip
     )
 
 
-_LOCKED_DETAIL = "This mesocycle is completed/abandoned and can't be edited."
+# Every refusal below is written for the athlete, since the app shows it as
+# it is: no ids, and no internal names for statuses or tables (N2, B2).
+_LOCKED_DETAIL = "This mesocycle has ended, so it can't be changed."
 _WEEK_TRAINED_DETAIL = (
     "This day's workout for that week is already done, so its plan is locked."
 )
-_LENGTH_DETAIL = "Mesocycle length must be between 4 and 12 weeks."
+_NOT_FOUND_DETAIL = "Mesocycle not found."
+_DAY_NOT_FOUND_DETAIL = "Training day not found."
+_SLOT_NOT_FOUND_DETAIL = "Exercise not found in this mesocycle."
+_PLAN_NOT_FOUND_DETAIL = "That week's plan no longer exists. Go back and open it again."
+
+# What a mesocycle in each status is, in the app's words: the app calls an
+# abandoned mesocycle "stopped", after its Stop button.
+_STATUS_WORDS = {
+    "draft": "is still a draft",
+    "active": "is already running",
+    "completed": "has been completed",
+    "abandoned": "has been stopped",
+}
+
+
+def _in_the_wrong_state(only: str, status_name: str) -> HTTPException:
+    """A 409 for an action only some mesocycles allow: "Only a draft can be
+    started, and this mesocycle is already running." Usually reached from a
+    screen that's out of date."""
+    words = _STATUS_WORDS.get(status_name, "can't do that now")
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT, detail=f"{only}, and this mesocycle {words}."
+    )
 
 
 def _invalid_sets(exc: InvalidSets) -> HTTPException:
     # The message is written for the athlete, and the app shows it as it is.
-    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
+
+
+def _invalid_shape(exc: InvalidMesocycleShape) -> HTTPException:
+    # Written for the athlete too (domain/mesocycle.py, shape_problem).
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
 
 
 def _unknown_strategy(exc: UnknownFinalWeekStrategy) -> HTTPException:
     return HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        detail=f"Unknown final week strategy: '{exc.args[0]}'.",
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=f"There's no final week called '{exc.args[0]}'.",
     )
 
 
@@ -223,10 +252,8 @@ def create_mesocycle_route(
                 for t in body.workout_templates
             ],
         )
-    except InvalidMesocycleLength as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_LENGTH_DETAIL
-        ) from exc
+    except InvalidMesocycleShape as exc:
+        raise _invalid_shape(exc) from exc
     except UnknownFinalWeekStrategy as exc:
         raise _unknown_strategy(exc) from exc
 
@@ -243,13 +270,10 @@ def start_mesocycle_route(
         mesocycle = start_mesocycle(db, mesocycle_id, current_athlete.id)
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleNotDraft as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Mesocycle is '{exc.args[0]}', not draft — only drafts can be started.",
-        ) from exc
+        raise _in_the_wrong_state("Only a draft can be started", exc.args[0]) from exc
     except MesocycleNotReady as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -258,8 +282,7 @@ def start_mesocycle_route(
     except AthleteAlreadyHasActiveMesocycle as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Athlete already has an active mesocycle (id={exc.args[0]}). "
-                   "Stop it before starting this one.",
+            detail=f"{exc.args[0]} is already running. Stop it before starting this one.",
         ) from exc
     return _mesocycle_to_response(db, mesocycle)
 
@@ -279,7 +302,7 @@ def edit_mesocycle_route(
         )
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -288,10 +311,8 @@ def edit_mesocycle_route(
             status_code=status.HTTP_409_CONFLICT,
             detail="Can't change length or final week after the mesocycle has started.",
         ) from exc
-    except InvalidMesocycleLength as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_LENGTH_DETAIL
-        ) from exc
+    except InvalidMesocycleShape as exc:
+        raise _invalid_shape(exc) from exc
     except UnknownFinalWeekStrategy as exc:
         raise _unknown_strategy(exc) from exc
     return _mesocycle_to_response(db, mesocycle)
@@ -306,7 +327,7 @@ def get_mesocycle_route(
     mesocycle = get_mesocycle(db, mesocycle_id, current_athlete.id)
     if mesocycle is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         )
     return _mesocycle_to_response(db, mesocycle)
 
@@ -339,13 +360,10 @@ def reorder_draft_route(
         drafts = reorder_draft(db, mesocycle_id, current_athlete.id, body.new_position)
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleNotDraft as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Mesocycle is '{exc.args[0]}'; only drafts can be reordered.",
-        ) from exc
+        raise _in_the_wrong_state("Only drafts can be reordered", exc.args[0]) from exc
     return [_mesocycle_to_response(db, m) for m in drafts]
 
 
@@ -360,13 +378,10 @@ def stop_mesocycle_route(
         stop_mesocycle(db, mesocycle_id, current_athlete.id, keep_as_history=body.keep_as_history)
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleNotDraft as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Mesocycle is '{exc.args[0]}', not active.",
-        ) from exc
+        raise _in_the_wrong_state("Only a running mesocycle can be stopped", exc.args[0]) from exc
 
 
 @router.post(
@@ -385,7 +400,7 @@ def copy_mesocycle_route(
         new_mesocycle = copy_mesocycle(db, mesocycle_id, current_athlete.id, body.new_name)
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     return _mesocycle_to_response(db, new_mesocycle)
 
@@ -400,7 +415,7 @@ def delete_mesocycle_route(
         delete_mesocycle(db, mesocycle_id, current_athlete.id)
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleStillActive as exc:
         raise HTTPException(
@@ -430,7 +445,7 @@ def add_workout_template_route(
         )
     except MesocycleNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Mesocycle not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -456,7 +471,7 @@ def edit_workout_template_route(
         template = edit_workout_template(db, workout_template_id, current_athlete.id, body.name)
     except WorkoutTemplateNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Workout template not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_DAY_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -482,7 +497,7 @@ def reorder_workout_template_route(
         )
     except WorkoutTemplateNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Workout template not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_DAY_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -513,7 +528,7 @@ def remove_workout_template_route(
         remove_workout_template(db, workout_template_id, current_athlete.id)
     except WorkoutTemplateNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Workout template not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_DAY_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -540,7 +555,7 @@ def edit_template_exercise_route(
         )
     except TemplateExerciseNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise slot not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_SLOT_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -568,7 +583,7 @@ def add_template_exercise_route(
         te = add_template_exercise(db, workout_template_id, current_athlete.id, body.exercise_id)
     except WorkoutTemplateNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Workout template not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_DAY_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -596,7 +611,7 @@ def reorder_template_exercise_route(
         )
     except TemplateExerciseNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise slot not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_SLOT_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -621,7 +636,7 @@ def remove_template_exercise_route(
         remove_template_exercise(db, template_exercise_id, current_athlete.id)
     except TemplateExerciseNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise slot not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_SLOT_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -662,13 +677,13 @@ def add_prescription_route(
         )
     except TemplateExerciseNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise slot not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_SLOT_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
     except WeekNotInMesocycle as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="That week isn't part of this exercise's mesocycle.",
         ) from exc
     except InvalidSets as exc:
@@ -701,7 +716,7 @@ def edit_prescription_notes_route(
         )
     except ExercisePrescriptionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_PLAN_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -725,7 +740,7 @@ def remove_prescription_route(
         remove_prescription(db, exercise_prescription_id, current_athlete.id)
     except ExercisePrescriptionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_PLAN_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -752,7 +767,7 @@ def reset_prescription_route(
         prescription = reset_prescription(db, exercise_prescription_id, current_athlete.id)
     except ExercisePrescriptionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_PLAN_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -800,7 +815,7 @@ def replace_sets_route(
         )
     except ExercisePrescriptionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_PLAN_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
@@ -839,7 +854,7 @@ def add_set_route(
         )
     except ExercisePrescriptionNotFound as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+            status_code=status.HTTP_404_NOT_FOUND, detail=_PLAN_NOT_FOUND_DETAIL
         ) from exc
     except MesocycleLocked as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc

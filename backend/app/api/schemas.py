@@ -92,7 +92,9 @@ class WorkoutTemplateCreateRequest(BaseModel):
 
 class MesocycleCreateRequest(BaseModel):
     name: str = Field(min_length=1)
-    number_of_weeks: int = Field(ge=4, le=12)
+    # Its range (1-52) and the 1-week rule are checked by the service, so the
+    # refusal is in the athlete's words (domain/mesocycle.py, shape_problem).
+    number_of_weeks: int
     final_week_strategy: str
     # Optional: the app creates an empty draft and adds training days after.
     # Starting the mesocycle is what requires at least one.
@@ -109,7 +111,7 @@ class MesocycleStopRequest(BaseModel):
 
 class MesocycleEditRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1)
-    number_of_weeks: int | None = Field(default=None, ge=4, le=12)
+    number_of_weeks: int | None = None  # checked as on create
     final_week_strategy: str | None = None
 
 
