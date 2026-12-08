@@ -76,6 +76,8 @@ After the migrations and the seed, every build reruns the progression engine for
 
 **M4b's deploy** hands the weeks 2 and later that you typed by hand to the engine, so their numbers change, and the build log shows how many. Don't have a workout open while it deploys. If one is, its targets can change mid-workout, and a logged set whose planned set the engine drops is shown as an extra set. Nothing is lost.
 
+**M4c's deploy** has no migration, so it needs no snapshot. The new app saves a week's plan through a route only the new backend has. The frontend usually goes live first, and until the backend follows, saving a plan fails with "Method Not Allowed" and changes nothing. Once both show as live, close the app completely and reopen it. The other way round is safe: an app still open from before keeps working against the new backend.
+
 ## Adding or removing users
 
 `REGISTRATION_ALLOWED_EMAILS` only controls who can **create** an account. To let someone else in, add their email to the list on `voacs-api` (comma-separated, no spaces needed) and save; Render restarts the backend with the new list. They then register normally.
