@@ -1,7 +1,8 @@
 // Display helpers shared by the Home, viewer and workout screens. They only
 // format what the server already decided; no training rules live here.
+import type { Mesocycle, Week } from "./api/mesocycles";
 import type { PrescribedSet, SetPerformance } from "./api/sessions";
-import { FINAL_WEEK_LABELS, SET_TYPE_LABELS } from "./constants";
+import { FINAL_WEEK_LABELS, FINAL_WEEK_TAGS, SET_TYPE_LABELS } from "./constants";
 
 // "Week 3 · Day 2 of 4". Weeks count sessions, not calendar time, so this
 // never shows a date.
@@ -11,6 +12,30 @@ export function positionLabel(week: number, day: number, daysPerWeek: number): s
 
 export function finalWeekLabel(strategy: string): string {
   return FINAL_WEEK_LABELS[strategy] ?? strategy;
+}
+
+type WeekContext = Pick<Mesocycle, "number_of_weeks" | "final_week_strategy">;
+
+function isFinalWeek(week: Week, mesocycle: WeekContext): boolean {
+  return week.week_number === mesocycle.number_of_weeks;
+}
+
+// A week's heading in a plan: "Week 3 · RPE 8", or "Week 8 · Strength test ·
+// RPE 10" for a final week that isn't a normal one.
+export function weekTitle(week: Week, mesocycle: WeekContext): string {
+  const tag = isFinalWeek(week, mesocycle) ? FINAL_WEEK_TAGS[mesocycle.final_week_strategy] : undefined;
+  return [
+    `Week ${week.week_number}`,
+    tag,
+    week.target_rpe != null ? `RPE ${week.target_rpe}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// A rest final week has no workouts, so it never has a plan.
+export function isRestWeek(week: Week, mesocycle: WeekContext): boolean {
+  return isFinalWeek(week, mesocycle) && mesocycle.final_week_strategy === "rest";
 }
 
 // The server calls a stopped mesocycle "abandoned"; the app's button says

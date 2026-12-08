@@ -32,10 +32,17 @@ function set(id: number, weight: number, setType = "straight_set") {
   };
 }
 
-// Bench is planned for week 1 only; Lat Pulldown isn't planned at all.
+// Bench is planned for weeks 1 and 2, and its week 1 workout (Push) is done;
+// Lat Pulldown isn't planned at all.
 const WEEK_1_PLANS = [{
-  id: 41, template_exercise_id: 21, week_id: 101, notes: "",
-  sets: [set(51, 20, "warmup_set"), set(52, 60), set(53, 60)],
+  id: 41, template_exercise_id: 21, week_id: 101, notes: "", source: "athlete", reason: null,
+  trained: true, sets: [set(51, 20, "warmup_set"), set(52, 60), set(53, 60)],
+}];
+
+const INCREASED = "Increased: you hit the top of the rep range on every working set, at up to RPE 8 (target 7).";
+const WEEK_2_PLANS = [{
+  id: 42, template_exercise_id: 21, week_id: 102, notes: "", source: "adjusted", reason: INCREASED,
+  trained: false, sets: [set(54, 20, "warmup_set"), set(55, 65), set(56, 65)],
 }];
 
 const SESSIONS = [
@@ -72,6 +79,7 @@ function serve(mesocycleOverrides: Record<string, unknown> = {}) {
       if (url.endsWith("/mesocycles/5")) return json({ ...MESOCYCLE, ...mesocycleOverrides });
       if (url.endsWith("/mesocycles/5/sessions")) return json(SESSIONS);
       if (url.endsWith("/weeks/101/prescriptions")) return json(WEEK_1_PLANS);
+      if (url.endsWith("/weeks/102/prescriptions")) return json(WEEK_2_PLANS);
       if (url.includes("/weeks/")) return json([]);
       if (url.endsWith("/workout-sessions/30")) return json(SESSION_30);
       return new Response("{}", { status: 404 });
@@ -99,7 +107,54 @@ describe("MesocycleViewerPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Bench Press/ }));
     expect(screen.getByText("Week 2 · RPE 10")).toBeTruthy();
-    expect(screen.getByText("Week 3 · deload")).toBeTruthy();
+    // The final week is named by what it does.
+    expect(screen.getByText("Week 3 · Reduced load")).toBeTruthy();
+  });
+
+  it("lets the active mesocycle's coming weeks be changed, but not trained ones (D-2)", async () => {
+    const writes = serve();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Bench Press/ }));
+
+    const week1 = within(screen.getByText("Week 1 · RPE 7").closest("li") as HTMLElement);
+    expect(week1.getByText("Done")).toBeTruthy();
+    expect(week1.queryByRole("button", { name: /^(Edit|Change)$/ })).toBeNull();
+
+    const week2 = within(screen.getByText("Week 2 · RPE 10").closest("li") as HTMLElement);
+    expect(week2.getByText("Adjusted")).toBeTruthy();
+    fireEvent.click(week2.getByRole("button", { name: "Why?" }));
+    expect(week2.getByText(INCREASED)).toBeTruthy();
+
+    fireEvent.click(week2.getByRole("button", { name: "Change" }));
+    fireEvent.change(within(screen.getByRole("group", { name: "Set 3" })).getByLabelText("kg"), {
+      target: { value: "62,5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+    const planned = { tempo: "normal", rep_range_min: 8, rep_range_max: 10 };
+    expect(writes).toEqual([{
+      method: "PUT",
+      url: expect.stringContaining("/exercise-prescriptions/42/sets"),
+      body: {
+        sets: [
+          { id: 54, set_type: "warmup_set", ...planned, target_weight: 20 },
+          { id: 55, set_type: "straight_set", ...planned, target_weight: 65 },
+          { id: 56, set_type: "straight_set", ...planned, target_weight: 62.5 },
+        ],
+      },
+    }]);
+  });
+
+  it("shows a finished mesocycle's plan with nothing to change", async () => {
+    serve({ status: "completed", in_progress_session_id: null });
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Bench Press/ }));
+
+    expect(screen.getByText("Week 2 · RPE 10")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /^(Edit|Change|Reset to auto|Plan week 1)$/ })
+    ).toBeNull();
   });
 
   it("lists workouts newest first and opens one to compare target and done", async () => {

@@ -5,15 +5,15 @@ import {
   deleteMesocycle,
   getMesocycle,
   listMesocycleSessions,
-  listWeekPrescriptions,
   stopMesocycle,
-  type ExercisePrescription,
   type Mesocycle,
   type SessionSummary,
   type TemplateExercise,
 } from "../api/mesocycles";
 import { getSession, type WorkoutSession } from "../api/sessions";
 import { ConfirmButton } from "../components/ConfirmButton";
+import { PlanWeeks, type EditingWeek, type PlanContext } from "../components/PlanWeeks";
+import { planFor, useWeekPlans } from "../components/useWeekPlans";
 import {
   describePerformed,
   describeTarget,
@@ -35,25 +35,18 @@ function errorMessage(err: unknown): string {
 
 // One exercise's plan, week by week. Closed, an active mesocycle shows the
 // current week only, so a 12-week block stays short on a phone. A finished
-// one has no current week, so it shows just the name until opened.
-function ExercisePlan({
-  slot,
-  mesocycle,
-  byWeek,
-}: {
-  slot: TemplateExercise;
-  mesocycle: Mesocycle;
-  byWeek: Record<number, ExercisePrescription[]>;
-}) {
+// one has no current week, so it shows just the name until opened. Open, an
+// active mesocycle's weeks that aren't trained yet can be changed (D-2).
+function ExercisePlan({ slot, context }: { slot: TemplateExercise; context: PlanContext }) {
   const [isOpen, setIsOpen] = useState(false);
+  const { mesocycle, byWeek } = context;
   const weeks = mesocycle.weeks.slice().sort((a, b) => a.week_number - b.week_number);
-  const currentWeek =
-    mesocycle.status === "active"
-      ? (weeks.find((w) => w.week_number === mesocycle.current_week_number) ?? weeks[0])
-      : null;
+  const currentWeek = weeks.find((w) => w.id === context.currentWeekId) ?? null;
+  // Closing would drop an editor open in here, with its unsaved changes.
+  const isEditingHere = context.editing?.slotId === slot.id;
 
-  function planFor(weekId: number): string {
-    const plan = byWeek[weekId]?.find((p) => p.template_exercise_id === slot.id);
+  function currentPlan(weekId: number): string {
+    const plan = planFor(byWeek, weekId, slot.id);
     if (!plan || plan.sets.length === 0) return "Not planned yet";
     return summarizePlannedSets(plan.sets.slice().sort((a, b) => a.set_number - b.set_number));
   }
@@ -64,32 +57,17 @@ function ExercisePlan({
         type="button"
         className="disclosure"
         aria-expanded={isOpen}
+        disabled={isEditingHere}
         onClick={() => setIsOpen(!isOpen)}
       >
         <span className="set-label">{slot.exercise_name}</span>
         {!isOpen && currentWeek && (
           <span className="set-target">
-            Week {currentWeek.week_number}: {planFor(currentWeek.id)}
+            Week {currentWeek.week_number}: {currentPlan(currentWeek.id)}
           </span>
         )}
       </button>
-      {isOpen && (
-        <ul className="viewer-weeks">
-          {weeks.map((week) => (
-            <li
-              key={week.id}
-              className={week.id === currentWeek?.id ? "viewer-week-current" : undefined}
-            >
-              <span className="viewer-week-label">
-                Week {week.week_number}
-                {week.is_deload ? " · deload" : ""}
-                {week.target_rpe != null ? ` · RPE ${week.target_rpe}` : ""}
-              </span>
-              <span>{planFor(week.id)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {isOpen && <PlanWeeks slot={slot} weeks={weeks} context={context} />}
     </div>
   );
 }
@@ -168,10 +146,10 @@ function SessionRow({ summary, token }: { summary: SessionSummary; token: string
   );
 }
 
-// Read-only view of a mesocycle: where you are, the plan for every week,
-// and every workout so far. Home opens it for the active mesocycle and for
-// finished ones in History (completed or stopped). Editing future weeks from
-// here comes with the engine (M4c).
+// A mesocycle at a glance: where you are, the plan for every week, and every
+// workout so far. Home opens it for the active mesocycle, whose coming weeks
+// can be changed here, and for finished ones in History (completed or
+// stopped), which are read-only.
 export function MesocycleViewerPage({
   mesocycleId,
   onDone,
@@ -181,41 +159,34 @@ export function MesocycleViewerPage({
 }) {
   const { token } = useAuth();
   const [mesocycle, setMesocycle] = useState<Mesocycle | null>(null);
-  const [byWeek, setByWeek] = useState<Record<number, ExercisePrescription[]> | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditingWeek | null>(null);
+  const plans = useWeekPlans(mesocycle, token);
 
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const loaded = await getMesocycle(mesocycleId, token);
-        const [plans, history] = await Promise.all([
-          Promise.all(loaded.weeks.map((w) => listWeekPrescriptions(w.id, token))),
-          listMesocycleSessions(mesocycleId, token),
-        ]);
+    Promise.all([getMesocycle(mesocycleId, token), listMesocycleSessions(mesocycleId, token)])
+      .then(([loaded, history]) => {
         if (cancelled) return;
-        const map: Record<number, ExercisePrescription[]> = {};
-        loaded.weeks.forEach((w, i) => {
-          map[w.id] = plans[i];
-        });
         setMesocycle(loaded);
-        setByWeek(map);
         setSessions(history);
-      } catch (err) {
+      })
+      .catch((err) => {
         if (!cancelled) setError(errorMessage(err));
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
   }, [mesocycleId, token]);
 
+  const byWeek = plans.byWeek;
   if (!token || mesocycle === null || byWeek === null || sessions === null) {
+    const loadError = error ?? plans.error;
     return (
       <div className="builder-screen">
-        {error ? <p className="auth-error">{error}</p> : <p>Loading…</p>}
+        {loadError ? <p className="auth-error">{loadError}</p> : <p>Loading…</p>}
         <button type="button" className="link-button back-link" onClick={onDone}>
           ← Home
         </button>
@@ -247,6 +218,20 @@ export function MesocycleViewerPage({
   const openWorkoutNote = mesocycle.in_progress_session_id
     ? " The workout in progress is closed too."
     : "";
+  const currentWeek = isActive
+    ? (mesocycle.weeks.find((w) => w.week_number === mesocycle.current_week_number) ??
+      mesocycle.weeks[0])
+    : undefined;
+  const context: PlanContext = {
+    mesocycle,
+    byWeek,
+    token,
+    canChange: isActive,
+    editing,
+    onEditingChange: setEditing,
+    onChanged: plans.reloadFrom,
+    currentWeekId: currentWeek?.id,
+  };
 
   return (
     <div className="builder-screen">
@@ -276,7 +261,7 @@ export function MesocycleViewerPage({
             Day {index + 1} · {template.name}
           </h3>
           {template.exercises.map((slot) => (
-            <ExercisePlan key={slot.id} slot={slot} mesocycle={mesocycle} byWeek={byWeek} />
+            <ExercisePlan key={slot.id} slot={slot} context={context} />
           ))}
         </div>
       ))}

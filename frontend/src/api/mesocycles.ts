@@ -64,6 +64,9 @@ export interface ExercisePrescription {
   // ("adjusted"). reason is the engine's explanation, null for the athlete's.
   source: "athlete" | "projected" | "adjusted";
   reason: string | null;
+  // True once this training day's workout for this week is completed: the
+  // plan is history then, and the server refuses changes to it.
+  trained: boolean;
   sets: SetPrescription[];
 }
 
@@ -91,6 +94,12 @@ export interface SetPrescriptionInput {
   rep_range_min: number;
   rep_range_max: number;
   target_weight?: number | null;
+}
+
+// One set in a save of a whole week: with its id if it already exists, so
+// the server updates it in place, and without one if it's new.
+export interface SetToSave extends SetPrescriptionInput {
+  id?: number;
 }
 
 // In the order Home shows them: active, then drafts (the first is up next),
@@ -284,35 +293,30 @@ export function removePrescription(exercisePrescriptionId: number, token: string
   });
 }
 
-export function addSet(
+// Saves a week's sets in one request: exactly these, in this order. The week
+// becomes the athlete's, and the engine rebuilds the weeks after it.
+export function saveSets(
   exercisePrescriptionId: number,
-  body: SetPrescriptionInput,
+  sets: SetToSave[],
   token: string
-): Promise<SetPrescription> {
-  return apiFetch<SetPrescription>(`/exercise-prescriptions/${exercisePrescriptionId}/sets`, {
-    method: "POST",
-    body,
+): Promise<ExercisePrescription> {
+  return apiFetch<ExercisePrescription>(`/exercise-prescriptions/${exercisePrescriptionId}/sets`, {
+    method: "PUT",
+    body: { sets },
     token,
   });
 }
 
-export function editSet(
-  setPrescriptionId: number,
-  body: Partial<SetPrescriptionInput> & { clear_target_weight?: boolean },
+// Reset to auto: hands a week the athlete owns back to the engine. Returns
+// the engine's plan for it, or null when the engine leaves it empty.
+export function resetPrescription(
+  exercisePrescriptionId: number,
   token: string
-): Promise<SetPrescription> {
-  return apiFetch<SetPrescription>(`/set-prescriptions/${setPrescriptionId}`, {
-    method: "PATCH",
-    body,
-    token,
-  });
-}
-
-export function removeSet(setPrescriptionId: number, token: string): Promise<void> {
-  return apiFetch<void>(`/set-prescriptions/${setPrescriptionId}`, {
-    method: "DELETE",
-    token,
-  });
+): Promise<ExercisePrescription | null> {
+  return apiFetch<ExercisePrescription | null>(
+    `/exercise-prescriptions/${exercisePrescriptionId}/reset`,
+    { method: "POST", token }
+  );
 }
 
 export function listWeekPrescriptions(

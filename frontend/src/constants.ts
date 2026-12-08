@@ -38,6 +38,22 @@ export const FINAL_WEEK_LABELS: Record<string, string> = {
   strength_test: "Strength test",
 };
 
+// How the final week is named in a list of weeks ("Week 8 · Strength test").
+// A normal final week isn't named: it's just another week.
+export const FINAL_WEEK_TAGS: Record<string, string> = {
+  reduced_load: "Reduced load",
+  rest: "Rest",
+  strength_test: "Strength test",
+};
+
+// Who owns a week's plan, as the planning screens label it. The engine's
+// weeks before a workout are a preview, not a promise (D2).
+export const PLAN_SOURCE_LABELS: Record<string, string> = {
+  athlete: "Yours",
+  projected: "Preview",
+  adjusted: "Adjusted",
+};
+
 export const EQUIPMENT = [
   "Barbell",
   "Dumbbell",

@@ -10,21 +10,13 @@ import {
 } from "../api/gymWeights";
 import { ConfirmButton } from "../components/ConfirmButton";
 import { tierLabel, weightSample } from "../format";
+import { parseKg } from "../numbers";
 
 // Only hides "Add a tier"; the server enforces the limit, with the other rules.
 const MAX_TIERS = 4;
 
 function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "Something went wrong.";
-}
-
-// Takes a comma as the decimal mark too ("1,25"), since phones set to
-// Portuguese type one. Text inputs rather than number inputs, so that works
-// the same on every phone.
-function parseKg(text: string): number | null {
-  const trimmed = text.trim();
-  const value = Number(trimmed.replace(",", "."));
-  return trimmed === "" || !Number.isFinite(value) ? null : value;
 }
 
 interface TierDraft {

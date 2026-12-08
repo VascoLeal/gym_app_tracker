@@ -11,6 +11,7 @@ import {
   type SetPerformance,
   type WorkoutSession,
 } from "../api/sessions";
+import { Why } from "../components/Why";
 import { SET_TYPE_LABELS, WARMUP_SET } from "../constants";
 import { describePerformed, describeTarget, positionLabel, repRangeLabel } from "../format";
 
@@ -132,6 +133,15 @@ function SetForm({
   );
 }
 
+// Why this week's targets are what they are (E1): the engine's reason for
+// its weeks, or a note that the athlete set them. Nothing when there's no plan.
+function targetsExplanation(exercise: PerformedExercise): string | null {
+  if (exercise.plan_source === "athlete") {
+    return "You set these targets yourself, so the engine leaves them as they are.";
+  }
+  return exercise.plan_reason;
+}
+
 function ExerciseCard({
   exercise,
   token,
@@ -159,6 +169,7 @@ function ExerciseCard({
   const activeId =
     chosenId !== null && !loggedById.has(chosenId) ? chosenId : (firstPending?.id ?? null);
   const loggedCount = prescribedSets.filter((p) => loggedById.has(p.id)).length;
+  const explanation = targetsExplanation(exercise);
 
   async function log(setPrescriptionId: number | null, values: LoggedValues) {
     try {
@@ -193,6 +204,7 @@ function ExerciseCard({
           </span>
         )}
       </div>
+      {explanation && <Why label="Why these targets?" text={explanation} />}
 
       {prescribedSets.map((prescribed) => {
         const performed = loggedById.get(prescribed.id);

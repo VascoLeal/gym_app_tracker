@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PrescribedSet, SetPerformance } from "../api/sessions";
+import type { PerformedExercise, PrescribedSet, SetPerformance } from "../api/sessions";
 import { WorkoutPage } from "./WorkoutPage";
 
 vi.mock("../auth/AuthContext", () => ({
@@ -25,9 +25,14 @@ function prescribedSet(
   };
 }
 
+type Plan = Pick<PerformedExercise, "plan_source" | "plan_reason">;
+
 // A fake backend holding one session with one exercise. It records every
 // logged set, and serves them back on the next GET like the real API.
-function serve(prescribed: PrescribedSet[]) {
+function serve(
+  prescribed: PrescribedSet[],
+  plan: Plan = { plan_source: "athlete", plan_reason: null }
+) {
   const performed: SetPerformance[] = [];
   const logged: Record<string, unknown>[] = [];
 
@@ -48,7 +53,7 @@ function serve(prescribed: PrescribedSet[]) {
           status: "in_progress", started_at: "2026-11-23T10:00:00Z", completed_at: null,
           performed_exercises: [{
             id: 1, template_exercise_id: 1, exercise_id: 1, exercise_name: "Bench Press",
-            order_performed: 1, prescribed_sets: prescribed, performed_sets: performed,
+            order_performed: 1, ...plan, prescribed_sets: prescribed, performed_sets: performed,
           }],
         }),
         { status: 200 }
@@ -150,6 +155,36 @@ describe("WorkoutPage", () => {
     ]);
     // The untouched set 1 is the one offered next.
     expect(activeSet().getByLabelText("kg")).toHaveProperty("value", "60");
+  });
+
+  it("explains the engine's targets behind a tap (E1)", async () => {
+    const reason =
+      "Increased: you hit the top of the rep range on every working set, at up to RPE 8 (target 8).";
+    serve([prescribedSet(101, 1)], { plan_source: "adjusted", plan_reason: reason });
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    // Closed by default, so the sets stay at the top of the card.
+    expect(screen.queryByText(reason)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Why these targets?" }));
+    expect(screen.getByText(reason)).toBeTruthy();
+  });
+
+  it("says when the athlete set this week's targets themselves (E1)", async () => {
+    serve([prescribedSet(101, 1)]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    fireEvent.click(screen.getByRole("button", { name: "Why these targets?" }));
+    expect(screen.getByText(/You set these targets yourself/)).toBeTruthy();
+  });
+
+  it("has no explanation to offer when nothing was planned", async () => {
+    serve([], { plan_source: null, plan_reason: null });
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    expect(screen.queryByRole("button", { name: "Why these targets?" })).toBeNull();
   });
 
   it("has no RPE input on a warm-up set and logs it without one", async () => {
