@@ -10,9 +10,19 @@ import {
   type SessionSummary,
   type TemplateExercise,
 } from "../api/mesocycles";
-import { getSession, type WorkoutSession } from "../api/sessions";
+import {
+  correctLoggedSet,
+  getSession,
+  logSet,
+  removeLoggedSet,
+  type PerformedExercise,
+  type PrescribedSet,
+  type SetPerformance,
+  type WorkoutSession,
+} from "../api/sessions";
 import { ConfirmButton } from "../components/ConfirmButton";
 import { PlanWeeks, type EditingWeek, type PlanContext } from "../components/PlanWeeks";
+import { SetForm, type LoggedValues } from "../components/SetForm";
 import { planFor, useWeekPlans } from "../components/useWeekPlans";
 import {
   describePerformed,
@@ -72,12 +82,91 @@ function ExercisePlan({ slot, context }: { slot: TemplateExercise; context: Plan
   );
 }
 
+// What a workout's sets need to know about the rest of the viewer.
+interface SessionContext {
+  // True for a completed workout of the active mesocycle (A3).
+  canCorrect: boolean;
+  // The set open for changing, as "sessionId:row", if any. One thing is open
+  // in the viewer at a time, a set or a week's plan, so opening another can't
+  // lose unsaved changes.
+  correcting: string | null;
+  onCorrectingChange: (correcting: string | null) => void;
+}
+
+// One set of a workout, as planned and as logged. In a completed workout of
+// the active mesocycle it can be changed, or logged if it was forgotten.
+function SessionSet({
+  label,
+  prescribed,
+  performed,
+  rowKey,
+  context,
+  onSubmit,
+  onRemove,
+}: {
+  label: string;
+  prescribed: PrescribedSet | null;
+  performed: SetPerformance | undefined;
+  rowKey: string;
+  context: SessionContext;
+  onSubmit: (values: LoggedValues) => Promise<void>;
+  onRemove?: () => Promise<void>;
+}) {
+  const { canCorrect, correcting, onCorrectingChange } = context;
+
+  if (correcting === rowKey) {
+    return (
+      <li className="viewer-set-open">
+        <span className="viewer-week-label">{label}</span>
+        <p className="plan-hint">The engine rebuilds the weeks after this workout from your change.</p>
+        <SetForm
+          prescribed={prescribed}
+          logged={performed}
+          onSubmit={onSubmit}
+          onCancel={() => onCorrectingChange(null)}
+          onRemove={onRemove}
+        />
+      </li>
+    );
+  }
+
+  return (
+    <li>
+      <span className="viewer-week-label">{label}</span>
+      <span className="viewer-set-result">
+        <span className="viewer-set-text">
+          <span>{performed ? `Done: ${describePerformed(performed)}` : "Not logged"}</span>
+          {performed?.notes && <span className="set-note">{performed.notes}</span>}
+        </span>
+        {canCorrect && correcting === null && (
+          <button type="button" className="small-button" onClick={() => onCorrectingChange(rowKey)}>
+            {performed ? "Change" : "Log"}
+          </button>
+        )}
+      </span>
+    </li>
+  );
+}
+
 // One past or current workout. Opening it loads what was planned and what
 // was logged, set by set.
-function SessionRow({ summary, token }: { summary: SessionSummary; token: string }) {
+function SessionRow({
+  summary,
+  token,
+  context,
+  onChanged,
+}: {
+  summary: SessionSummary;
+  token: string;
+  context: SessionContext;
+  // After a change to this workout, reloads what it changed elsewhere.
+  onChanged: (weekNumber: number) => Promise<void>;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [detail, setDetail] = useState<WorkoutSession | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Closing would drop a set open in here, with its unsaved changes.
+  const isCorrectingHere = context.correcting?.startsWith(`${summary.id}:`) ?? false;
 
   function toggle() {
     const opening = !isOpen;
@@ -89,9 +178,73 @@ function SessionRow({ summary, token }: { summary: SessionSummary; token: string
     }
   }
 
+  // A refusal stays in the open form. Once a change is saved, this workout,
+  // its set count and the engine's weeks reload before the form closes, so
+  // the old numbers don't flash back.
+  async function save(write: Promise<unknown>) {
+    await write;
+    try {
+      const [fresh] = await Promise.all([
+        getSession(summary.id, token),
+        onChanged(summary.week_number),
+      ]);
+      setDetail(fresh);
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    context.onCorrectingChange(null);
+  }
+
+  function bodyFor(values: LoggedValues) {
+    return {
+      actual_weight: values.weight,
+      actual_reps: values.reps,
+      actual_rpe: values.rpe,
+      notes: values.notes || null,
+    };
+  }
+
+  function setRow(
+    exercise: PerformedExercise,
+    prescribed: PrescribedSet | null,
+    performed: SetPerformance | undefined,
+    label: string
+  ) {
+    const row = performed ? `logged-${performed.id}` : `planned-${prescribed?.id}`;
+    return (
+      <SessionSet
+        key={row}
+        label={label}
+        prescribed={prescribed}
+        performed={performed}
+        rowKey={`${summary.id}:${row}`}
+        context={context}
+        onSubmit={(values) =>
+          save(
+            performed
+              ? correctLoggedSet(performed.id, bodyFor(values), token)
+              : logSet(
+                  exercise.id,
+                  { set_prescription_id: prescribed?.id ?? null, ...bodyFor(values) },
+                  token
+                )
+          )
+        }
+        onRemove={performed ? () => save(removeLoggedSet(performed.id, token)) : undefined}
+      />
+    );
+  }
+
   return (
     <div className="viewer-session">
-      <button type="button" className="disclosure" aria-expanded={isOpen} onClick={toggle}>
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={isOpen}
+        disabled={isCorrectingHere}
+        onClick={toggle}
+      >
         <span className="set-label">
           {positionLabel(summary.week_number, summary.day_number, summary.training_days_per_week)}{" "}
           · {summary.workout_template_name}
@@ -121,23 +274,17 @@ function SessionRow({ summary, token }: { summary: SessionSummary; token: string
                   {exercise.prescribed_sets
                     .slice()
                     .sort((a, b) => a.set_number - b.set_number)
-                    .map((prescribed) => {
-                      const performed = loggedById.get(prescribed.id);
-                      return (
-                        <li key={prescribed.id}>
-                          <span className="viewer-week-label">
-                            Set {prescribed.set_number} · target {describeTarget(prescribed)}
-                          </span>
-                          <span>{performed ? `Done: ${describePerformed(performed)}` : "Not logged"}</span>
-                        </li>
-                      );
-                    })}
-                  {extras.map((performed, i) => (
-                    <li key={performed.id}>
-                      <span className="viewer-week-label">Extra set {i + 1}</span>
-                      <span>Done: {describePerformed(performed)}</span>
-                    </li>
-                  ))}
+                    .map((prescribed) =>
+                      setRow(
+                        exercise,
+                        prescribed,
+                        loggedById.get(prescribed.id),
+                        `Set ${prescribed.set_number} · target ${describeTarget(prescribed)}`
+                      )
+                    )}
+                  {extras.map((performed, i) =>
+                    setRow(exercise, null, performed, `Extra set ${i + 1}`)
+                  )}
                 </ul>
               </div>
             );
@@ -162,6 +309,7 @@ export function MesocycleViewerPage({
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditingWeek | null>(null);
+  const [correcting, setCorrecting] = useState<string | null>(null);
   const plans = useWeekPlans(mesocycle, token);
 
   useEffect(() => {
@@ -214,6 +362,16 @@ export function MesocycleViewerPage({
     }
   }
 
+  // After a change to a completed workout of week n: its set count, and the
+  // weeks after it, which the engine has just rebuilt.
+  async function handleWorkoutChanged(weekNumber: number) {
+    const [history] = await Promise.all([
+      listMesocycleSessions(mesocycleId, token!),
+      plans.reloadFrom(weekNumber + 1),
+    ]);
+    setSessions(history);
+  }
+
   const isActive = mesocycle.status === "active";
   const openWorkoutNote = mesocycle.in_progress_session_id
     ? " The workout in progress is closed too."
@@ -226,7 +384,8 @@ export function MesocycleViewerPage({
     mesocycle,
     byWeek,
     token,
-    canChange: isActive,
+    // Not while a workout's set is open: one thing open at a time.
+    canChange: isActive && correcting === null,
     editing,
     onEditingChange: setEditing,
     onChanged: plans.reloadFrom,
@@ -275,7 +434,18 @@ export function MesocycleViewerPage({
             .slice()
             .reverse()
             .map((summary) => (
-              <SessionRow key={summary.id} summary={summary} token={token} />
+              <SessionRow
+                key={summary.id}
+                summary={summary}
+                token={token}
+                context={{
+                  // A workout in progress is changed on the workout page.
+                  canCorrect: isActive && summary.status === "completed" && editing === null,
+                  correcting,
+                  onCorrectingChange: setCorrecting,
+                }}
+                onChanged={handleWorkoutChanged}
+              />
             ))}
         </div>
       )}

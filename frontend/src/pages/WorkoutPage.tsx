@@ -4,25 +4,30 @@ import { ApiError } from "../api/client";
 import {
   abandonSession,
   completeSession,
+  correctLoggedSet,
   getSession,
   logSet,
+  removeLoggedSet,
   type PerformedExercise,
   type PrescribedSet,
   type SetPerformance,
   type WorkoutSession,
 } from "../api/sessions";
+import { SetForm, type LoggedValues } from "../components/SetForm";
 import { Why } from "../components/Why";
-import { SET_TYPE_LABELS, WARMUP_SET } from "../constants";
-import { describePerformed, describeTarget, positionLabel, repRangeLabel } from "../format";
+import { SET_TYPE_LABELS } from "../constants";
+import { describePerformed, describeTarget, positionLabel } from "../format";
 
-interface LoggedValues {
-  weight: number | null;
-  reps: number;
-  rpe: number | null;
-  notes: string;
-}
-
-function SetHeading({ prescribed, label }: { prescribed: PrescribedSet | null; label: string }) {
+function SetHeading({
+  prescribed,
+  label,
+  action,
+}: {
+  prescribed: PrescribedSet | null;
+  label: string;
+  // What tapping the row does, shown at its end.
+  action?: string;
+}) {
   return (
     <span className="set-heading">
       <span className="set-label">{label}</span>
@@ -34,102 +39,8 @@ function SetHeading({ prescribed, label }: { prescribed: PrescribedSet | null; l
           <span className="set-tempo">{prescribed.tempo} tempo</span>
         </>
       )}
+      {action && <span className="set-row-action">{action}</span>}
     </span>
-  );
-}
-
-// The input form for one set. Its state belongs to this set alone: the parent
-// renders it with a key of the set's prescription id, so React creates a fresh
-// form for each set instead of reusing the previous one's typed values (A1).
-// Weight starts at the target because it's chosen before lifting. Reps and
-// RPE only exist after the set, so the targets are shown as placeholders
-// rather than values, and one tap can't log a result nobody performed.
-function SetForm({
-  prescribed,
-  onLog,
-}: {
-  prescribed: PrescribedSet | null;
-  onLog: (values: LoggedValues) => Promise<void>;
-}) {
-  const asksForRpe = prescribed?.set_type !== WARMUP_SET;
-  const [weight, setWeight] = useState(prescribed?.target_weight?.toString() ?? "");
-  const [reps, setReps] = useState("");
-  const [rpe, setRpe] = useState("");
-  const [notes, setNotes] = useState("");
-  const [isLogging, setIsLogging] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const canLog = reps !== "" && (!asksForRpe || rpe !== "");
-
-  async function handleLog() {
-    setError(null);
-    setIsLogging(true);
-    try {
-      await onLog({
-        weight: weight === "" ? null : Number(weight),
-        reps: Number(reps),
-        rpe: asksForRpe ? Number(rpe) : null,
-        notes,
-      });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't save this set. Try again.");
-    } finally {
-      setIsLogging(false);
-    }
-  }
-
-  const repsHint = prescribed
-    ? repRangeLabel(prescribed.rep_range_min, prescribed.rep_range_max)
-    : "";
-
-  return (
-    <>
-      <div className={asksForRpe ? "set-inputs" : "set-inputs set-inputs-2"}>
-        <label>
-          kg
-          <input
-            type="number"
-            inputMode="decimal"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-          />
-        </label>
-        <label>
-          reps
-          <input
-            type="number"
-            inputMode="numeric"
-            placeholder={repsHint}
-            value={reps}
-            onChange={(e) => setReps(e.target.value)}
-          />
-        </label>
-        {asksForRpe && (
-          <label>
-            RPE
-            <input
-              type="number"
-              inputMode="decimal"
-              placeholder={prescribed?.target_rpe?.toString() ?? ""}
-              value={rpe}
-              onChange={(e) => setRpe(e.target.value)}
-            />
-          </label>
-        )}
-      </div>
-      <input
-        type="text"
-        aria-label="Note"
-        placeholder="Note (optional)"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        className="set-note-input"
-      />
-      {error && <p className="auth-error">{error}</p>}
-      <button type="button" disabled={!canLog || isLogging} onClick={handleLog}>
-        {isLogging ? "Logging…" : "Log set"}
-      </button>
-    </>
   );
 }
 
@@ -142,17 +53,36 @@ function targetsExplanation(exercise: PerformedExercise): string | null {
   return exercise.plan_reason;
 }
 
+// Exercises whose planned sets are all logged. The page opens with these
+// collapsed (A2), so what's left to do is what shows.
+function fullyLogged(session: WorkoutSession): Set<number> {
+  const done = new Set<number>();
+  for (const exercise of session.performed_exercises) {
+    const logged = new Set(exercise.performed_sets.map((s) => s.set_prescription_id));
+    const planned = exercise.prescribed_sets;
+    if (planned.length > 0 && planned.every((p) => logged.has(p.id))) done.add(exercise.id);
+  }
+  return done;
+}
+
 function ExerciseCard({
   exercise,
   token,
-  onLogged,
+  isCollapsed,
+  onToggle,
+  onChanged,
 }: {
   exercise: PerformedExercise;
   token: string;
-  onLogged: () => void;
+  isCollapsed: boolean;
+  onToggle: () => void;
+  onChanged: () => void;
 }) {
   // The set the athlete tapped, if any. Otherwise the first set not yet logged.
   const [chosenId, setChosenId] = useState<number | null>(null);
+  // The logged set being corrected (A3). While there is one, it's the only
+  // set open, so one form is on screen at a time.
+  const [correctingId, setCorrectingId] = useState<number | null>(null);
 
   const prescribedSets = exercise.prescribed_sets
     .slice()
@@ -165,15 +95,31 @@ function ExerciseCard({
     }
   }
   const extraSets = exercise.performed_sets.filter((s) => s.set_prescription_id == null);
+  const isCorrecting = exercise.performed_sets.some((s) => s.id === correctingId);
   const firstPending = prescribedSets.find((p) => !loggedById.has(p.id));
-  const activeId =
-    chosenId !== null && !loggedById.has(chosenId) ? chosenId : (firstPending?.id ?? null);
+  const activeId = isCorrecting
+    ? null
+    : chosenId !== null && !loggedById.has(chosenId)
+      ? chosenId
+      : (firstPending?.id ?? null);
   const loggedCount = prescribedSets.filter((p) => loggedById.has(p.id)).length;
   const explanation = targetsExplanation(exercise);
 
-  async function log(setPrescriptionId: number | null, values: LoggedValues) {
+  // A 409 means the screen is out of date (already logged, or the workout
+  // ended elsewhere) and a 404 that the set is gone, so the screen reloads as
+  // well as showing the message.
+  async function sync<T>(request: Promise<T>): Promise<T> {
     try {
-      await logSet(
+      return await request;
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) onChanged();
+      throw err;
+    }
+  }
+
+  async function log(setPrescriptionId: number | null, values: LoggedValues) {
+    await sync(
+      logSet(
         exercise.id,
         {
           set_prescription_id: setPrescriptionId,
@@ -183,85 +129,148 @@ function ExerciseCard({
           notes: values.notes || null,
         },
         token
+      )
+    );
+    setChosenId(null);
+    onChanged();
+  }
+
+  async function correct(loggedId: number, values: LoggedValues) {
+    await sync(
+      correctLoggedSet(
+        loggedId,
+        {
+          actual_weight: values.weight,
+          actual_reps: values.reps,
+          actual_rpe: values.rpe,
+          notes: values.notes || null,
+        },
+        token
+      )
+    );
+    setCorrectingId(null);
+    onChanged();
+  }
+
+  async function remove(loggedId: number) {
+    await sync(removeLoggedSet(loggedId, token));
+    setCorrectingId(null);
+    onChanged();
+  }
+
+  function openSet(prescriptionId: number) {
+    setCorrectingId(null);
+    setChosenId(prescriptionId);
+  }
+
+  // A logged set, as a row that opens it for correcting, or open for it.
+  // Row keys say which table their id comes from, since a logged set's id
+  // can equal a planned set's.
+  function loggedRow(performed: SetPerformance, prescribed: PrescribedSet | null, label: string) {
+    const target = prescribed && (
+      <span className="set-target">Target: {describeTarget(prescribed)}</span>
+    );
+    if (performed.id === correctingId) {
+      return (
+        <div key={`logged-${performed.id}`} className="set-row set-row-active">
+          <SetHeading prescribed={prescribed} label={label} />
+          {target}
+          <SetForm
+            prescribed={prescribed}
+            logged={performed}
+            onSubmit={(values) => correct(performed.id, values)}
+            onCancel={() => setCorrectingId(null)}
+            onRemove={() => remove(performed.id)}
+          />
+        </div>
       );
-      setChosenId(null);
-      onLogged();
-    } catch (err) {
-      // A 409 means the screen is out of date (already logged, or the session
-      // ended elsewhere), so reload it as well as showing the message.
-      if (err instanceof ApiError && err.status === 409) onLogged();
-      throw err;
     }
+    return (
+      <button
+        key={`logged-${performed.id}`}
+        type="button"
+        className="set-row set-row-button set-row-done"
+        onClick={() => setCorrectingId(performed.id)}
+      >
+        <SetHeading prescribed={prescribed} label={label} action="Change" />
+        {target}
+        <span className="set-result">Done: {describePerformed(performed)}</span>
+        {performed.notes && <span className="set-note">{performed.notes}</span>}
+      </button>
+    );
   }
 
   return (
     <div className="exercise-card">
-      <div className="exercise-card-header">
-        <h2>{exercise.exercise_name}</h2>
-        {prescribedSets.length > 0 && (
-          <span className="set-progress">
-            {loggedCount}/{prescribedSets.length} sets
+      <h2 className="exercise-card-title">
+        <button
+          type="button"
+          className="exercise-toggle"
+          aria-expanded={!isCollapsed}
+          onClick={onToggle}
+        >
+          <span className="exercise-name">{exercise.exercise_name}</span>
+          {prescribedSets.length > 0 && (
+            <span className="set-progress">
+              {loggedCount}/{prescribedSets.length} sets
+            </span>
+          )}
+          <span className="exercise-chevron" aria-hidden="true">
+            {isCollapsed ? "▸" : "▾"}
           </span>
-        )}
-      </div>
-      {explanation && <Why label="Why these targets?" text={explanation} />}
+        </button>
+      </h2>
 
-      {prescribedSets.map((prescribed) => {
-        const performed = loggedById.get(prescribed.id);
-        const label = `Set ${prescribed.set_number}`;
+      {!isCollapsed && (
+        <>
+          {explanation && <Why label="Why these targets?" text={explanation} />}
 
-        if (performed) {
-          return (
-            <div key={prescribed.id} className="set-row set-row-done">
-              <SetHeading prescribed={prescribed} label={label} />
-              <span className="set-target">Target: {describeTarget(prescribed)}</span>
-              <span className="set-result">Done: {describePerformed(performed)}</span>
-              {performed.notes && <span className="set-note">{performed.notes}</span>}
+          {prescribedSets.map((prescribed) => {
+            const performed = loggedById.get(prescribed.id);
+            const label = `Set ${prescribed.set_number}`;
+
+            if (performed) return loggedRow(performed, prescribed, label);
+
+            if (prescribed.id === activeId) {
+              return (
+                <div key={`planned-${prescribed.id}`} className="set-row set-row-active">
+                  <SetHeading prescribed={prescribed} label={label} />
+                  <span className="set-target">Target: {describeTarget(prescribed)}</span>
+                  <SetForm
+                    prescribed={prescribed}
+                    onSubmit={(values) => log(prescribed.id, values)}
+                  />
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={`planned-${prescribed.id}`}
+                type="button"
+                className="set-row set-row-button"
+                onClick={() => openSet(prescribed.id)}
+              >
+                <SetHeading prescribed={prescribed} label={label} />
+                <span className="set-target">Target: {describeTarget(prescribed)}</span>
+              </button>
+            );
+          })}
+
+          {extraSets.map((performed, i) => loggedRow(performed, null, `Extra set ${i + 1}`))}
+
+          {prescribedSets.length === 0 && !isCorrecting && (
+            <div className="set-row set-row-active">
+              <SetHeading prescribed={null} label={`Set ${extraSets.length + 1}`} />
+              <span className="set-target">No sets planned for this exercise this week.</span>
+              <SetForm
+                key={`extra-${extraSets.length}`}
+                prescribed={null}
+                onSubmit={(values) => log(null, values)}
+              />
             </div>
-          );
-        }
-
-        if (prescribed.id === activeId) {
-          return (
-            <div key={prescribed.id} className="set-row set-row-active">
-              <SetHeading prescribed={prescribed} label={label} />
-              <span className="set-target">Target: {describeTarget(prescribed)}</span>
-              <SetForm prescribed={prescribed} onLog={(values) => log(prescribed.id, values)} />
-            </div>
-          );
-        }
-
-        return (
-          <button
-            key={prescribed.id}
-            type="button"
-            className="set-row set-row-pending"
-            onClick={() => setChosenId(prescribed.id)}
-          >
-            <SetHeading prescribed={prescribed} label={label} />
-            <span className="set-target">Target: {describeTarget(prescribed)}</span>
-          </button>
-        );
-      })}
-
-      {extraSets.map((performed, i) => (
-        <div key={performed.id} className="set-row set-row-done">
-          <SetHeading prescribed={null} label={`Extra set ${i + 1}`} />
-          <span className="set-result">Done: {describePerformed(performed)}</span>
-          {performed.notes && <span className="set-note">{performed.notes}</span>}
-        </div>
-      ))}
-
-      {prescribedSets.length === 0 && (
-        <div className="set-row set-row-active">
-          <SetHeading prescribed={null} label={`Set ${extraSets.length + 1}`} />
-          <span className="set-target">No sets planned for this exercise this week.</span>
-          <SetForm
-            key={`extra-${extraSets.length}`}
-            prescribed={null}
-            onLog={(values) => log(null, values)}
-          />
-        </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -276,14 +285,30 @@ export function WorkoutPage({
 }) {
   const { token } = useAuth();
   const [session, setSession] = useState<WorkoutSession | null>(null);
+  // Which exercises are collapsed (A2). Set once, when the workout first
+  // loads, so logging an exercise's last set doesn't collapse its card under
+  // the athlete's thumb.
+  const [collapsed, setCollapsed] = useState<Set<number> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isFinishing, setIsFinishing] = useState(false);
 
   function refresh() {
     if (!token) return;
     getSession(sessionId, token)
-      .then(setSession)
+      .then((loaded) => {
+        setSession(loaded);
+        setCollapsed((current) => current ?? fullyLogged(loaded));
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Something went wrong."));
+  }
+
+  function toggle(exerciseId: number) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(exerciseId)) next.delete(exerciseId);
+      else next.add(exerciseId);
+      return next;
+    });
   }
 
   useEffect(refresh, [sessionId, token]);
@@ -314,13 +339,18 @@ export function WorkoutPage({
     }
   }
 
-  if (!session) {
+  if (!session || !collapsed) {
     return (
       <div className="workout-screen">
         {error ? <p className="auth-error">{error}</p> : <p>Loading…</p>}
       </div>
     );
   }
+
+  const exercises = session.performed_exercises
+    .slice()
+    .sort((a, b) => a.order_performed - b.order_performed);
+  const allCollapsed = exercises.every((e) => collapsed.has(e.id));
 
   return (
     <div className="workout-screen">
@@ -330,17 +360,28 @@ export function WorkoutPage({
       </p>
       {error && <p className="auth-error">{error}</p>}
 
-      {session.performed_exercises
-        .slice()
-        .sort((a, b) => a.order_performed - b.order_performed)
-        .map((exercise) => (
-          <ExerciseCard
-            key={exercise.id}
-            exercise={exercise}
-            token={token!}
-            onLogged={refresh}
-          />
-        ))}
+      {exercises.length > 1 && (
+        <button
+          type="button"
+          className="small-button collapse-all"
+          onClick={() =>
+            setCollapsed(allCollapsed ? new Set() : new Set(exercises.map((e) => e.id)))
+          }
+        >
+          {allCollapsed ? "Expand all" : "Collapse all"}
+        </button>
+      )}
+
+      {exercises.map((exercise) => (
+        <ExerciseCard
+          key={exercise.id}
+          exercise={exercise}
+          token={token!}
+          isCollapsed={collapsed.has(exercise.id)}
+          onToggle={() => toggle(exercise.id)}
+          onChanged={refresh}
+        />
+      ))}
 
       <div className="workout-actions">
         <button type="button" onClick={handleComplete} disabled={isFinishing}>
