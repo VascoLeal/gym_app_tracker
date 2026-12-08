@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { PrescribedSet, SetPerformance } from "../api/sessions";
 import { WARMUP_SET } from "../constants";
@@ -27,14 +27,21 @@ function errorMessage(err: unknown): string {
 // performed. Correcting, every box starts at what was logged.
 //
 // The note sits behind "+ Note", since most sets don't have one (A1,
-// 2026-12-08); a set that has a note opens with it showing.
+// 2026-12-08); a set that has a note opens with it showing. "+ Note" is at
+// the end of the set's heading line, out of the way of the boxes, so the
+// form draws that line itself.
 export function SetForm({
+  heading,
+  children,
   prescribed,
   logged,
   onSubmit,
   onCancel,
   onRemove,
 }: {
+  heading: ReactNode;
+  // Anything between the heading and the boxes, such as the set's target.
+  children?: ReactNode;
   prescribed: PrescribedSet | null;
   logged?: SetPerformance;
   onSubmit: (values: LoggedValues) => Promise<void>;
@@ -89,6 +96,15 @@ export function SetForm({
 
   return (
     <div className="set-form">
+      <div className="set-form-heading">
+        {heading}
+        {!isNoteOpen && (
+          <button type="button" className="note-toggle" onClick={() => setIsNoteOpen(true)}>
+            + Note
+          </button>
+        )}
+      </div>
+      {children}
       <div className={asksForRpe ? "set-inputs" : "set-inputs set-inputs-2"}>
         <label>
           kg
@@ -122,7 +138,7 @@ export function SetForm({
           </label>
         )}
       </div>
-      {isNoteOpen ? (
+      {isNoteOpen && (
         <input
           type="text"
           aria-label="Note"
@@ -134,10 +150,6 @@ export function SetForm({
           // raise the keyboard.
           autoFocus={notes === ""}
         />
-      ) : (
-        <button type="button" className="note-toggle" onClick={() => setIsNoteOpen(true)}>
-          + Note
-        </button>
       )}
       {error && <p className="auth-error">{error}</p>}
       <div className="set-form-actions">

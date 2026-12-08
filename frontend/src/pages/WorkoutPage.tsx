@@ -173,15 +173,16 @@ function ExerciseCard({
     if (performed.id === correctingId) {
       return (
         <div key={`logged-${performed.id}`} className="set-row set-row-active">
-          <SetHeading prescribed={prescribed} label={label} />
-          {target}
           <SetForm
+            heading={<SetHeading prescribed={prescribed} label={label} />}
             prescribed={prescribed}
             logged={performed}
             onSubmit={(values) => correct(performed.id, values)}
             onCancel={() => setCorrectingId(null)}
             onRemove={() => remove(performed.id)}
-          />
+          >
+            {target}
+          </SetForm>
         </div>
       );
     }
@@ -234,12 +235,13 @@ function ExerciseCard({
             if (prescribed.id === activeId) {
               return (
                 <div key={`planned-${prescribed.id}`} className="set-row set-row-active">
-                  <SetHeading prescribed={prescribed} label={label} />
-                  <span className="set-target">Target: {describeTarget(prescribed)}</span>
                   <SetForm
+                    heading={<SetHeading prescribed={prescribed} label={label} />}
                     prescribed={prescribed}
                     onSubmit={(values) => log(prescribed.id, values)}
-                  />
+                  >
+                    <span className="set-target">Target: {describeTarget(prescribed)}</span>
+                  </SetForm>
                 </div>
               );
             }
@@ -261,13 +263,14 @@ function ExerciseCard({
 
           {prescribedSets.length === 0 && !isCorrecting && (
             <div className="set-row set-row-active">
-              <SetHeading prescribed={null} label={`Set ${extraSets.length + 1}`} />
-              <span className="set-target">No sets planned for this exercise this week.</span>
               <SetForm
                 key={`extra-${extraSets.length}`}
+                heading={<SetHeading prescribed={null} label={`Set ${extraSets.length + 1}`} />}
                 prescribed={null}
                 onSubmit={(values) => log(null, values)}
-              />
+              >
+                <span className="set-target">No sets planned for this exercise this week.</span>
+              </SetForm>
             </div>
           )}
         </>

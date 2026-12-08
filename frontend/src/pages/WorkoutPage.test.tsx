@@ -263,7 +263,10 @@ describe("WorkoutPage", () => {
     await screen.findByText("Bench Press");
 
     expect(activeSet().queryByLabelText("Note")).toBeNull();
-    fireEvent.click(activeSet().getByRole("button", { name: "+ Note" }));
+    // On the set's heading line, out of the way of the boxes.
+    const toggle = activeSet().getByRole("button", { name: "+ Note" });
+    expect(toggle.closest(".set-form-heading")?.textContent).toMatch(/^Set 1/);
+    fireEvent.click(toggle);
     fill("Note", "Felt the left shoulder");
     fill("reps", "9");
     fill("RPE", "8");

@@ -117,15 +117,16 @@ function SessionSet({
   if (correcting === rowKey) {
     return (
       <li className="viewer-set-open">
-        <span className="viewer-week-label">{label}</span>
-        <p className="plan-hint">The engine rebuilds the weeks after this workout from your change.</p>
         <SetForm
+          heading={<span className="viewer-week-label">{label}</span>}
           prescribed={prescribed}
           logged={performed}
           onSubmit={onSubmit}
           onCancel={() => onCorrectingChange(null)}
           onRemove={onRemove}
-        />
+        >
+          <p className="plan-hint">The engine rebuilds the weeks after this workout from your change.</p>
+        </SetForm>
       </li>
     );
   }

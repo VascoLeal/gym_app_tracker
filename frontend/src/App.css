@@ -297,12 +297,29 @@ button:disabled {
   padding: 6px 10px;
 }
 
+/* The set's heading line, with "+ Note" at its far end. A long heading
+   wraps beside it rather than running under it. */
+.set-form-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.set-form-heading > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Its padding widens the tap area into the box's own padding, and the
+   negative margins keep that from making the heading line taller. */
 .note-toggle {
-  align-self: flex-start;
+  flex-shrink: 0;
   background: none;
   border: none;
-  padding: 0;
   min-height: 40px;
+  padding: 10px 8px;
+  margin: -10px -8px -10px 0;
   color: var(--accent);
   font-size: 14px;
 }
