@@ -102,3 +102,26 @@ class ExercisePrescription:
     source: str = "athlete"
     reason: str | None = None
     sets: list[SetPrescription] = field(default_factory=list)
+    # True once this training day's workout for this week is completed: the
+    # plan is then history and can't change (the M3 lock).
+    trained: bool = False
+
+
+# The limits a planned set must stay within. They catch typing slips, such as
+# 812 for 8-12, rather than encode any training rule.
+MAX_REPS = 100
+MAX_TARGET_WEIGHT = 1000
+
+
+def set_problem(rep_range_min: int, rep_range_max: int, target_weight: float | None) -> str | None:
+    """What's wrong with one planned set, in words for the athlete, or None
+    if nothing is."""
+    if rep_range_min < 1 or rep_range_max < 1:
+        return "Reps must be at least 1."
+    if rep_range_min > MAX_REPS or rep_range_max > MAX_REPS:
+        return f"Reps can be at most {MAX_REPS}."
+    if rep_range_min > rep_range_max:
+        return "A rep range's lower number can't be above its upper one."
+    if target_weight is not None and not 0 <= target_weight <= MAX_TARGET_WEIGHT:
+        return f"A weight must be between 0 and {MAX_TARGET_WEIGHT} kg."
+    return None

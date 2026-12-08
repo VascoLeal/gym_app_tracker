@@ -18,6 +18,7 @@ from app.api.schemas import (
     MesocycleStopRequest,
     PrescriptionCreateRequest,
     ReorderDraftRequest,
+    ReplaceSetsRequest,
     ReorderTemplateExerciseRequest,
     ReorderWorkoutTemplateRequest,
     SetPrescriptionResponse,
@@ -29,6 +30,7 @@ from app.application.mesocycle_service import (
     AthleteAlreadyHasActiveMesocycle,
     ExercisePrescriptionNotFound,
     InvalidMesocycleLength,
+    InvalidSets,
     MesocycleAlreadyStarted,
     MesocycleLocked,
     MesocycleNotDraft,
@@ -37,6 +39,7 @@ from app.application.mesocycle_service import (
     MesocycleStillActive,
     PrescriptionAlreadyExists,
     SetPrescriptionInput,
+    SetNotInPlan,
     SetPrescriptionNotFound,
     SlotWeekAlreadyTrained,
     TemplateExerciseNotFound,
@@ -67,6 +70,7 @@ from app.application.mesocycle_service import (
     remove_template_exercise,
     remove_workout_template,
     reorder_draft,
+    replace_sets,
     reorder_template_exercise,
     reorder_workout_template,
     reset_prescription,
@@ -161,6 +165,7 @@ def _exercise_prescription_response(p: ExercisePrescription) -> ExercisePrescrip
         notes=p.notes,
         source=p.source,
         reason=p.reason,
+        trained=p.trained,
         sets=[
             SetPrescriptionResponse(
                 id=s.id, set_number=s.set_number, set_type=s.set_type, tempo=s.tempo,
@@ -177,6 +182,11 @@ _WEEK_TRAINED_DETAIL = (
     "This day's workout for that week is already done, so its plan is locked."
 )
 _LENGTH_DETAIL = "Mesocycle length must be between 4 and 12 weeks."
+
+
+def _invalid_sets(exc: InvalidSets) -> HTTPException:
+    # The message is written for the athlete, and the app shows it as it is.
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
 
 def _unknown_strategy(exc: UnknownFinalWeekStrategy) -> HTTPException:
@@ -661,6 +671,8 @@ def add_prescription_route(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="That week isn't part of this exercise's mesocycle.",
         ) from exc
+    except InvalidSets as exc:
+        raise _invalid_sets(exc) from exc
     except SlotWeekAlreadyTrained as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
@@ -756,6 +768,56 @@ def reset_prescription_route(
     return _exercise_prescription_response(prescription) if prescription is not None else None
 
 
+@router.put(
+    "/exercise-prescriptions/{exercise_prescription_id}/sets",
+    response_model=ExercisePrescriptionResponse,
+)
+def replace_sets_route(
+    exercise_prescription_id: int,
+    body: ReplaceSetsRequest,
+    db: Session = Depends(get_db),
+    current_athlete: AthleteModel = Depends(get_current_athlete),
+) -> ExercisePrescriptionResponse:
+    """Saves a week's sets in one go: exactly the sets given, in their order.
+    Sets sent with their id are updated in place, sets without one are added,
+    and the week's other sets are removed. The week becomes the athlete's and
+    the engine rebuilds the weeks after it. This is what the planning screens
+    use; the per-set routes below stay for app versions from before M4c."""
+    try:
+        prescription = replace_sets(
+            db,
+            exercise_prescription_id,
+            current_athlete.id,
+            [
+                (
+                    s.id,
+                    SetPrescriptionInput(
+                        s.set_type, s.tempo, s.rep_range_min, s.rep_range_max, s.target_weight
+                    ),
+                )
+                for s in body.sets
+            ],
+        )
+    except ExercisePrescriptionNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+        ) from exc
+    except MesocycleLocked as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
+    except SlotWeekAlreadyTrained as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
+        ) from exc
+    except SetNotInPlan as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This week's plan changed after you opened it. Close it, open it again and redo your change.",
+        ) from exc
+    except InvalidSets as exc:
+        raise _invalid_sets(exc) from exc
+    return _exercise_prescription_response(prescription)
+
+
 @router.post(
     "/exercise-prescriptions/{exercise_prescription_id}/sets",
     response_model=SetPrescriptionResponse,
@@ -785,6 +847,8 @@ def add_set_route(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
+    except InvalidSets as exc:
+        raise _invalid_sets(exc) from exc
     return _set_prescription_response(sp, target_rpe=None)
 
 
@@ -812,6 +876,8 @@ def edit_set_route(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
+    except InvalidSets as exc:
+        raise _invalid_sets(exc) from exc
     target_rpe = sp.exercise_prescription.week.target_rpe
     return _set_prescription_response(sp, target_rpe)
 

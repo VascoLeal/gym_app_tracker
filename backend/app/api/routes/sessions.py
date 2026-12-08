@@ -39,6 +39,7 @@ def _session_to_response(db: Session, ws: WorkoutSessionModel) -> WorkoutSession
     performed_exercises = []
     for pe in ws.performed_exercises:
         prescribed_sets: list[PrescribedSetResponse] = []
+        prescription = None
         if pe.template_exercise_id is not None:
             prescription = get_prescription_for(db, pe.template_exercise_id, ws.week_id)
             if prescription is not None:
@@ -60,6 +61,8 @@ def _session_to_response(db: Session, ws: WorkoutSessionModel) -> WorkoutSession
             exercise_id=pe.exercise_id,
             exercise_name=pe.exercise.name,
             order_performed=pe.order_performed,
+            plan_source=prescription.source if prescription is not None else None,
+            plan_reason=prescription.reason if prescription is not None else None,
             prescribed_sets=prescribed_sets,
             performed_sets=[
                 SetPerformanceResponse(
