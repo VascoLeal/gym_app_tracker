@@ -251,15 +251,10 @@ def test_editing_prescription_for_untrained_future_week_still_works(
     client, athlete_id, exercise_ids
 ):
     mesocycle = _create_and_start(client, athlete_id, exercise_ids, weeks=4)
-    slot = mesocycle["workout_templates"][0]["exercises"][0]
     week_2 = mesocycle["weeks"][1]
 
-    prescription = client.post(
-        f"/template-exercises/{slot['id']}/prescriptions",
-        json={"week_id": week_2["id"], "notes": "",
-              "sets": [{"set_type": "straight_set", "tempo": "normal",
-                        "rep_range_min": 8, "rep_range_max": 10}]},
-    ).json()
+    # The progression engine planned week 2 from week 1.
+    (prescription,) = client.get(f"/weeks/{week_2['id']}/prescriptions").json()
 
     edited = client.patch(
         f"/exercise-prescriptions/{prescription['id']}", json={"notes": "updated plan"}

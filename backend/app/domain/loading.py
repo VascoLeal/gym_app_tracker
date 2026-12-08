@@ -27,6 +27,7 @@ Pure functions on plain data, with no database or HTTP, so the rules are
 unit tested on their own (docs/constitution.md §3).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_FLOOR, Decimal
 
@@ -183,3 +184,11 @@ FALLBACK_LADDER = ladder(("2.5", "2.5"))
 
 def default_ladder(equipment_name: str) -> Ladder:
     return DEFAULT_LADDERS.get(equipment_name, FALLBACK_LADDER)
+
+
+def athlete_ladder(equipment_name: str, tiers: Sequence[Tier]) -> Ladder:
+    """An athlete's ladder for one type of equipment: their own tiers, or the
+    default when they haven't set any."""
+    if not tiers:
+        return default_ladder(equipment_name)
+    return Ladder(tuple(sorted(tiers, key=lambda tier: tier.start)))

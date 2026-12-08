@@ -235,6 +235,12 @@ class ExercisePrescriptionResponse(BaseModel):
     template_exercise_id: int
     week_id: int
     notes: str
+    # Who owns this week's plan: "athlete" (typed or edited, so the engine
+    # leaves it alone), "projected" (the engine's preview) or "adjusted" (the
+    # engine's answer to a completed workout). reason is the engine's
+    # explanation, null for the athlete's own weeks.
+    source: str
+    reason: str | None
     sets: list[SetPrescriptionResponse]
 
 

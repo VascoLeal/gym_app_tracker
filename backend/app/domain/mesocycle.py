@@ -30,8 +30,9 @@ class Mesocycle:
     athlete_id: int
     name: str
     number_of_weeks: int  # 4-12
-    # What the last week does: "normal" | "reduced_load" | "rest" (table-backed,
-    # see infra). Only reduced_load and rest make it a deload week.
+    # What the last week does: "normal" | "reduced_load" | "rest" |
+    # "strength_test" (table-backed, see infra). Only reduced_load and rest
+    # make it a deload week.
     final_week_strategy: str
     status: MesocycleStatus
     sessions_completed: int = 0
@@ -82,17 +83,22 @@ class SetPrescription:
     rep_range_max: int
     target_rpe: float | None = None
     # A suggestion, not a mandate — the athlete still enters whatever
-    # weight they actually used. None for week 1 (nothing to base a
-    # recommendation on yet) or wherever progression skipped a slot.
+    # weight they actually used. None where nothing has a weight, such as
+    # bodyweight work.
     target_weight: float | None = None
 
 
 @dataclass
 class ExercisePrescription:
-    """The week-specific NUMBERS for one TemplateExercise slot."""
+    """The week-specific NUMBERS for one TemplateExercise slot. source says
+    who owns them (the athlete, or the progression engine's projection or
+    adjustment) and reason is the engine's explanation, None for the
+    athlete's own weeks."""
 
     id: int | None
     template_exercise_id: int
     week_id: int
     notes: str
+    source: str = "athlete"
+    reason: str | None = None
     sets: list[SetPrescription] = field(default_factory=list)

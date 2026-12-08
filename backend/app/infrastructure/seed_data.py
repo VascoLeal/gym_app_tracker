@@ -78,8 +78,9 @@ MOVEMENT_CATEGORIES = [
 EXERCISE_TYPES = ["compound", "isolation", "warmup"]
 
 # What the last week of a mesocycle does. "normal" was "none" before
-# 2026-12 (renamed by migration b3f1c8a2d4e6).
-FINAL_WEEK_STRATEGIES = ["normal", "reduced_load", "rest"]
+# 2026-12 (renamed by migration b3f1c8a2d4e6); "strength_test" arrived with
+# the M4b progression engine.
+FINAL_WEEK_STRATEGIES = ["normal", "reduced_load", "rest", "strength_test"]
 
 # (name, equipment, movement_category, exercise_type, [(muscle, contribution), ...])
 # Contributions are the highest of the old granular values in each group,

@@ -42,6 +42,7 @@ from app.application.mesocycle_service import (
     TemplateExerciseNotFound,
     UnknownFinalWeekStrategy,
     WeekNotInMesocycle,
+    WeekOneIsTheAthletes,
     WorkoutTemplateInput,
     WorkoutTemplateNotFound,
     add_prescription,
@@ -68,9 +69,11 @@ from app.application.mesocycle_service import (
     reorder_draft,
     reorder_template_exercise,
     reorder_workout_template,
+    reset_prescription,
     start_mesocycle,
     stop_mesocycle,
 )
+from app.domain.mesocycle import ExercisePrescription
 from app.infrastructure.database import get_db
 from app.infrastructure.mesocycle_models import MesocycleModel
 from app.infrastructure.models import AthleteModel
@@ -150,14 +153,22 @@ def _set_prescription_response(sp, target_rpe: float | None) -> SetPrescriptionR
     )
 
 
-def _exercise_prescription_response(prescription) -> ExercisePrescriptionResponse:
-    target_rpe = prescription.week.target_rpe
+def _exercise_prescription_response(p: ExercisePrescription) -> ExercisePrescriptionResponse:
     return ExercisePrescriptionResponse(
-        id=prescription.id,
-        template_exercise_id=prescription.template_exercise_id,
-        week_id=prescription.week_id,
-        notes=prescription.notes,
-        sets=[_set_prescription_response(s, target_rpe) for s in prescription.sets],
+        id=p.id,
+        template_exercise_id=p.template_exercise_id,
+        week_id=p.week_id,
+        notes=p.notes,
+        source=p.source,
+        reason=p.reason,
+        sets=[
+            SetPrescriptionResponse(
+                id=s.id, set_number=s.set_number, set_type=s.set_type, tempo=s.tempo,
+                rep_range_min=s.rep_range_min, rep_range_max=s.rep_range_max,
+                target_rpe=s.target_rpe, target_weight=s.target_weight,
+            )
+            for s in p.sets
+        ],
     )
 
 
@@ -659,21 +670,7 @@ def add_prescription_route(
             status_code=status.HTTP_409_CONFLICT,
             detail="This exercise already has a plan for that week. Edit it instead.",
         ) from exc
-    return ExercisePrescriptionResponse(
-        id=prescription.id,
-        template_exercise_id=prescription.template_exercise_id,
-        week_id=prescription.week_id,
-        notes=prescription.notes,
-        sets=[
-            SetPrescriptionResponse(
-                id=s.id, set_number=s.set_number, set_type=s.set_type,
-                tempo=s.tempo, rep_range_min=s.rep_range_min,
-                rep_range_max=s.rep_range_max, target_rpe=s.target_rpe,
-                target_weight=s.target_weight,
-            )
-            for s in prescription.sets
-        ],
-    )
+    return _exercise_prescription_response(prescription)
 
 
 @router.patch(
@@ -700,18 +697,7 @@ def edit_prescription_notes_route(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
-    return ExercisePrescriptionResponse(
-        id=prescription.id, template_exercise_id=prescription.template_exercise_id,
-        week_id=prescription.week_id, notes=prescription.notes,
-        sets=[
-            SetPrescriptionResponse(
-                id=s.id, set_number=s.set_number, set_type=s.set_type, tempo=s.tempo,
-                rep_range_min=s.rep_range_min, rep_range_max=s.rep_range_max,
-                target_rpe=s.target_rpe, target_weight=s.target_weight,
-            )
-            for s in prescription.sets
-        ],
-    )
+    return _exercise_prescription_response(prescription)
 
 
 @router.delete(
@@ -735,6 +721,39 @@ def remove_prescription_route(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
         ) from exc
+
+
+@router.post(
+    "/exercise-prescriptions/{exercise_prescription_id}/reset",
+    response_model=ExercisePrescriptionResponse | None,
+)
+def reset_prescription_route(
+    exercise_prescription_id: int,
+    db: Session = Depends(get_db),
+    current_athlete: AthleteModel = Depends(get_current_athlete),
+) -> ExercisePrescriptionResponse | None:
+    """Reset to auto: hands a week the athlete owns back to the progression
+    engine, which recomputes it and the weeks after it. Returns the
+    recomputed week, or null if the engine leaves it without a plan (a rest
+    week, or nothing earlier to build from)."""
+    try:
+        prescription = reset_prescription(db, exercise_prescription_id, current_athlete.id)
+    except ExercisePrescriptionNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Exercise prescription not found."
+        ) from exc
+    except MesocycleLocked as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LOCKED_DETAIL) from exc
+    except WeekOneIsTheAthletes as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Week 1 is always yours: every later week is built from it.",
+        ) from exc
+    except SlotWeekAlreadyTrained as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=_WEEK_TRAINED_DETAIL
+        ) from exc
+    return _exercise_prescription_response(prescription) if prescription is not None else None
 
 
 @router.post(
@@ -830,19 +849,4 @@ def list_week_prescriptions_route(
     current_athlete: AthleteModel = Depends(get_current_athlete),
 ) -> list[ExercisePrescriptionResponse]:
     prescriptions = get_week_prescriptions(db, week_id, current_athlete.id)
-    return [
-        ExercisePrescriptionResponse(
-            id=p.id, template_exercise_id=p.template_exercise_id, week_id=p.week_id,
-            notes=p.notes,
-            sets=[
-                SetPrescriptionResponse(
-                    id=s.id, set_number=s.set_number, set_type=s.set_type,
-                    tempo=s.tempo, rep_range_min=s.rep_range_min,
-                    rep_range_max=s.rep_range_max, target_rpe=s.target_rpe,
-                    target_weight=s.target_weight,
-                )
-                for s in p.sets
-            ],
-        )
-        for p in prescriptions
-    ]
+    return [_exercise_prescription_response(p) for p in prescriptions]

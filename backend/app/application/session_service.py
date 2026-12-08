@@ -8,13 +8,12 @@ from app.application.mesocycle_service import (
     get_mesocycle,
     total_required_sessions,
 )
-from app.application.progression_service import (
-    generate_next_week_prescriptions_for_session,
-)
+from app.application.progression_service import replan_slots
 from app.infrastructure.mesocycle_models import (
     ExercisePrescriptionModel,
     MesocycleModel,
     SetPrescriptionModel,
+    TemplateExerciseModel,
 )
 from app.infrastructure.session_models import (
     PerformedExerciseModel,
@@ -215,15 +214,20 @@ def complete_session(db: Session, session_id: int, athlete_id: int) -> WorkoutSe
     if mesocycle.sessions_completed >= total_required_sessions(full_mesocycle):
         mesocycle.status = "completed"
 
+    # The progression engine answers this workout for this day's exercises,
+    # in the same transaction: if it fails, nothing above is saved either and
+    # the workout stays in progress, rather than counting without a next week
+    # (docs/progression-engine.md §9, 1).
+    day_slot_ids = [
+        slot_id
+        for (slot_id,) in db.query(TemplateExerciseModel.id).filter(
+            TemplateExerciseModel.workout_template_id == workout_session.workout_template_id
+        )
+    ]
+    replan_slots(db, workout_session.mesocycle_id, day_slot_ids)
+
     db.commit()
     db.refresh(workout_session)
-
-    # Best-effort: auto-generate next week's prescription per exercise,
-    # based on this session's performance. Skipped where there isn't
-    # enough data (swap, no logged sets, already exists, mesocycle ends
-    # here) — see progression_service for the actual rule table.
-    generate_next_week_prescriptions_for_session(db, workout_session)
-
     return workout_session
 
 

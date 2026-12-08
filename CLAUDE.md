@@ -72,6 +72,7 @@ Backend (from `backend/`):
 uv sync                                    # install/update dependencies
 uv run alembic upgrade head                # apply migrations
 uv run python -m app.seed                  # seed reference data + example exercises
+uv run python -m app.replan                # rerun the progression engine (every deploy does)
 uv run uvicorn app.api.main:app --reload   # dev server, http://localhost:8000
 uv run pytest                              # run the test suite
 ```

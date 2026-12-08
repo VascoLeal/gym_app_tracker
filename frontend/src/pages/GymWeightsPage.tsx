@@ -228,7 +228,7 @@ export function GymWeightsPage({ onDone }: { onDone: () => void }) {
       <h1>Gym weights</h1>
       <p className="exercise-picker-meta">
         The weights your gym has for each type of equipment, so the plan only suggests weights you
-        can load. The progression engine starts using them in its next update.
+        can load.
       </p>
       {error && <p className="auth-error">{error}</p>}
       {entries === null && !error && <p>Loading…</p>}

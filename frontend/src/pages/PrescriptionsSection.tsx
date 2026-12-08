@@ -78,14 +78,12 @@ export function PrescriptionsSection({
     }))
   );
   const weeks = mesocycle.weeks.slice().sort((a, b) => a.week_number - b.week_number);
-  const firstWeek = weeks[0];
 
   const [byWeek, setByWeek] = useState<Record<number, ExercisePrescription[]> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<{ slot: Slot; weekId: number } | null>(null);
   const [localSets, setLocalSets] = useState<EditableSet[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [copyingSlotId, setCopyingSlotId] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,8 +100,8 @@ export function PrescriptionsSection({
     return () => {
       cancelled = true;
     };
-    // Re-fetch only when the mesocycle's own identity changes — refreshWeek()
-    // below patches individual weeks into state after a save instead.
+    // Re-fetch only when the mesocycle's own identity changes — refreshFrom()
+    // below patches the affected weeks into state after a save instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mesocycle.id, token]);
 
@@ -111,9 +109,20 @@ export function PrescriptionsSection({
     return byWeek?.[weekId]?.find((p) => p.template_exercise_id === templateExerciseId);
   }
 
-  async function refreshWeek(weekId: number) {
-    const prescriptions = await listWeekPrescriptions(weekId, token);
-    setByWeek((prev) => (prev ? { ...prev, [weekId]: prescriptions } : prev));
+  // Saving a week makes it yours, and the progression engine rebuilds every
+  // week after it from it, so all of those are fetched again.
+  async function refreshFrom(weekId: number) {
+    const from = weeks.find((w) => w.id === weekId)?.week_number ?? 1;
+    const affected = weeks.filter((w) => w.week_number >= from);
+    const results = await Promise.all(affected.map((w) => listWeekPrescriptions(w.id, token)));
+    setByWeek((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      affected.forEach((w, i) => {
+        next[w.id] = results[i];
+      });
+      return next;
+    });
   }
 
   function openEditor(slot: Slot, weekId: number) {
@@ -169,35 +178,12 @@ export function PrescriptionsSection({
           await removeSet(removed.id, token);
         }
       }
-      await refreshWeek(expanded.weekId);
+      await refreshFrom(expanded.weekId);
       setExpanded(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
       setIsSaving(false);
-    }
-  }
-
-  async function handleCopyToAllWeeks(slot: Slot) {
-    const week1 = prescriptionFor(firstWeek.id, slot.templateExerciseId);
-    if (!week1 || week1.sets.length === 0) return;
-    setCopyingSlotId(slot.templateExerciseId);
-    setError(null);
-    try {
-      const sets = week1.sets.map(toSetInput);
-      for (const week of weeks) {
-        if (week.id === firstWeek.id) continue;
-        // Skip weeks that already have their own prescription for this slot
-        // so a re-run of "copy forward" never clobbers a week you already
-        // customized — only fills in the still-blank ones.
-        if (prescriptionFor(week.id, slot.templateExerciseId)) continue;
-        await addPrescription(slot.templateExerciseId, { week_id: week.id, sets }, token);
-      }
-      await Promise.all(weeks.map((w) => refreshWeek(w.id)));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
-    } finally {
-      setCopyingSlotId(null);
     }
   }
 
@@ -209,25 +195,11 @@ export function PrescriptionsSection({
     <div className="prescriptions-section">
       {error && <p className="auth-error">{error}</p>}
       {slots.map((slot) => {
-        const week1 = prescriptionFor(firstWeek.id, slot.templateExerciseId);
-        const canCopy = !!week1 && week1.sets.length > 0 && weeks.length > 1;
         return (
           <div key={slot.templateExerciseId} className="prescription-slot">
             <h3>
               {slot.exerciseName} <span className="exercise-picker-meta">({slot.templateName})</span>
             </h3>
-            {canCopy && (
-              <button
-                type="button"
-                className="link-button"
-                disabled={copyingSlotId === slot.templateExerciseId}
-                onClick={() => handleCopyToAllWeeks(slot)}
-              >
-                {copyingSlotId === slot.templateExerciseId
-                  ? "Copying…"
-                  : "Copy week 1 to all still-unplanned weeks"}
-              </button>
-            )}
             <table className="prescription-week-table">
               <tbody>
                 {weeks.map((week) => {

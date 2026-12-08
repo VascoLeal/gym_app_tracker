@@ -1,12 +1,16 @@
+import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 from sqlalchemy.orm import Session, selectinload
 
+from app.application.progression_service import replan_slots
 from app.domain.mesocycle import (
     ExercisePrescription,
     MesocycleStatus,
     SetPrescription,
 )
+from app.domain.progression import Source
 from app.infrastructure.exercise_models import SetTypeModel, TempoModel
 from app.infrastructure.mesocycle_models import (
     ExercisePrescriptionModel,
@@ -109,6 +113,12 @@ class WorkoutTemplateNotFound(Exception):
     pass
 
 
+class WeekOneIsTheAthletes(Exception):
+    """Raised when resetting week 1 to auto: week 1 is always the athlete's,
+    since every later week is built from it."""
+    pass
+
+
 @dataclass
 class WorkoutTemplateInput:
     name: str
@@ -121,9 +131,11 @@ def compute_week_target_rpes(
 ) -> dict[int, float | None]:
     """Maps week_number -> target RPE. Non-deload weeks get a linear ramp
     from 7 (week 1) to 10 (the last non-deload week), rounded to the
-    nearest whole number. A "rest" or "reduced_load" deload week gets no
-    target at all. "normal" means there's no deload week, so every week is
-    part of the ramp."""
+    nearest whole number with halves rounded up, so 8 weeks with a
+    reduced-load final week ramp 7, 8, 8, 9, 9, 10, 10 (decided 2026-12-07).
+    A "rest" or "reduced_load" deload week gets no target at all. "normal"
+    and "strength_test" have no deload week, so every week is part of the
+    ramp and a strength test lands on RPE 10."""
     has_deload_week = final_week_strategy_name in DELOAD_FINAL_WEEKS
     non_deload_weeks = number_of_weeks - 1 if has_deload_week else number_of_weeks
 
@@ -131,10 +143,11 @@ def compute_week_target_rpes(
     for week_number in range(1, non_deload_weeks + 1):
         week_index = week_number - 1
         if non_deload_weeks == 1:
-            rpe = 10.0
+            rpe = Fraction(10)
         else:
-            rpe = 7 + 3 * week_index / (non_deload_weeks - 1)
-        targets[week_number] = float(round(rpe))
+            # Exact fractions, so a ramp value of 8.5 is exactly a half.
+            rpe = 7 + Fraction(3 * week_index, non_deload_weeks - 1)
+        targets[week_number] = float(math.floor(rpe + Fraction(1, 2)))
 
     if has_deload_week:
         targets[number_of_weeks] = None
@@ -397,6 +410,8 @@ def edit_mesocycle(
 
         mesocycle.number_of_weeks = new_weeks
         _sync_weeks(db, mesocycle, new_weeks, new_strategy_name)
+        # The length and final week shape every later week (§9, 4).
+        replan_slots(db, mesocycle_id)
 
     db.commit()
     db.refresh(mesocycle)
@@ -704,6 +719,9 @@ def edit_template_exercise(
     _assert_not_started(mesocycle)
 
     template_exercise.exercise_id = exercise_id
+    # A different exercise can use different equipment, and so a different
+    # ladder of weights.
+    replan_slots(db, mesocycle.id, [template_exercise_id])
     db.commit()
     db.refresh(template_exercise)
     return template_exercise
@@ -860,6 +878,10 @@ def add_prescription(
             target_weight=s.target_weight,
         ))
 
+    # A plan the athlete saves is theirs (source defaults to athlete), and the
+    # weeks after it are rebuilt from it: saving week 1 on a draft previews
+    # every later week straight away (§9, 2).
+    replan_slots(db, mesocycle.id, [template_exercise_id])
     db.commit()
     db.refresh(prescription)
     return _prescription_to_domain(prescription)
@@ -899,8 +921,68 @@ def remove_prescription(db: Session, exercise_prescription_id: int, athlete_id: 
     _assert_mutable(mesocycle)
     _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
-    db.delete(prescription)
+    slot_id = prescription.template_exercise_id
+    if prescription.week.week_number == 1:
+        # Without week 1 the engine has nothing to build from, so it removes
+        # its own weeks for this exercise; weeks the athlete owns stay (§8).
+        db.delete(prescription)
+    else:
+        # Removing a later week's plan hands it back to the engine, like
+        # Reset to auto (§8).
+        _hand_to_engine(prescription)
+    replan_slots(db, mesocycle.id, [slot_id])
     db.commit()
+
+
+def reset_prescription(
+    db: Session, exercise_prescription_id: int, athlete_id: int
+) -> ExercisePrescription | None:
+    """Reset to auto: hands an exercise-week back to the progression engine,
+    which recomputes it and every week after it up to the next one the
+    athlete owns (§8). Returns the recomputed week, or None when the engine
+    leaves it without a plan (a rest week, or nothing earlier to build
+    from)."""
+    prescription = (
+        db.query(ExercisePrescriptionModel)
+        .filter(ExercisePrescriptionModel.id == exercise_prescription_id)
+        .first()
+    )
+    if prescription is None or prescription.template_exercise.workout_template.mesocycle.athlete_id != athlete_id:
+        raise ExercisePrescriptionNotFound(exercise_prescription_id)
+
+    mesocycle = prescription.template_exercise.workout_template.mesocycle
+    _assert_mutable(mesocycle)
+    if prescription.week.week_number == 1:
+        raise WeekOneIsTheAthletes(exercise_prescription_id)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
+
+    slot_id, week_id = prescription.template_exercise_id, prescription.week_id
+    _hand_to_engine(prescription)
+    replan_slots(db, mesocycle.id, [slot_id])
+    db.commit()
+
+    recomputed = (
+        db.query(ExercisePrescriptionModel)
+        .filter(
+            ExercisePrescriptionModel.template_exercise_id == slot_id,
+            ExercisePrescriptionModel.week_id == week_id,
+        )
+        .first()
+    )
+    return _prescription_to_domain(recomputed) if recomputed is not None else None
+
+
+def _take_over(prescription: ExercisePrescriptionModel) -> None:
+    """Any change to a week's sets makes the whole exercise-week the
+    athlete's, and the engine never changes it again (§8). Notes alone don't."""
+    prescription.source = Source.ATHLETE.value
+    prescription.reason = None
+
+
+def _hand_to_engine(prescription: ExercisePrescriptionModel) -> None:
+    """Marks a week as the engine's, for the next run to recompute."""
+    prescription.source = Source.PROJECTED.value
+    prescription.reason = None
 
 
 def add_set_to_prescription(
@@ -932,6 +1014,8 @@ def add_set_to_prescription(
         target_weight=set_input.target_weight,
     )
     db.add(new_set)
+    _take_over(prescription)
+    replan_slots(db, mesocycle.id, [prescription.template_exercise_id])
     db.commit()
     db.refresh(new_set)
     return new_set
@@ -968,6 +1052,8 @@ def remove_set_from_prescription(db: Session, set_prescription_id: int, athlete_
     for position, sp in enumerate(remaining, start=1):
         sp.set_number = position
 
+    _take_over(prescription)
+    replan_slots(db, mesocycle.id, [prescription.template_exercise_id])
     db.commit()
 
 
@@ -1017,6 +1103,8 @@ def edit_set_in_prescription(
     elif target_weight is not None:
         set_prescription.target_weight = target_weight
 
+    _take_over(prescription)
+    replan_slots(db, mesocycle.id, [prescription.template_exercise_id])
     db.commit()
     db.refresh(set_prescription)
     return set_prescription
@@ -1029,6 +1117,8 @@ def _prescription_to_domain(row: ExercisePrescriptionModel) -> ExercisePrescript
         template_exercise_id=row.template_exercise_id,
         week_id=row.week_id,
         notes=row.notes,
+        source=row.source,
+        reason=row.reason,
         sets=[
             SetPrescription(
                 id=s.id,

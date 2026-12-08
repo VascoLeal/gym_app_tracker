@@ -1,15 +1,17 @@
 """Each athlete's gym weights: the ladder of loadable weights for every type of
 equipment, either their own or the default (docs/progression-engine.md §4).
 
-Since M4b part 1 these are settings only. The progression engine starts
-reading them in M4b part 2, which replaces today's engine.
+The progression engine works out every weight on these ladders, so saving or
+resetting one reruns it for the exercises using that equipment (§9), in the
+same transaction as the change.
 """
 
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.domain.loading import Ladder, Tier, default_ladder
+from app.application.progression_service import replan_equipment
+from app.domain.loading import Ladder, Tier, athlete_ladder, default_ladder
 from app.infrastructure.exercise_models import EquipmentModel
 from app.infrastructure.gym_weight_models import GymWeightTierModel
 
@@ -33,10 +35,8 @@ def _equipment(db: Session, equipment_name: str) -> EquipmentModel:
 
 
 def _entry(equipment: EquipmentModel, rows: list[GymWeightTierModel]) -> EquipmentLadder:
-    if not rows:
-        return EquipmentLadder(equipment.name, default_ladder(equipment.name), is_default=True)
-    tiers = tuple(Tier(row.from_weight, row.step) for row in sorted(rows, key=lambda r: r.from_weight))
-    return EquipmentLadder(equipment.name, Ladder(tiers), is_default=False)
+    tiers = [Tier(row.from_weight, row.step) for row in rows]
+    return EquipmentLadder(equipment.name, athlete_ladder(equipment.name, tiers), is_default=not rows)
 
 
 def _rows(db: Session, athlete_id: int, equipment_id: int | None = None):
@@ -79,6 +79,7 @@ def save_gym_weights(
         )
         for tier in ladder.tiers
     )
+    replan_equipment(db, athlete_id, equipment.id)
     db.commit()
     return EquipmentLadder(equipment.name, ladder, is_default=False)
 
@@ -87,5 +88,6 @@ def reset_gym_weights(db: Session, athlete_id: int, equipment_name: str) -> Equi
     """Goes back to the default ladder for one type of equipment."""
     equipment = _equipment(db, equipment_name)
     _rows(db, athlete_id, equipment.id).delete(synchronize_session=False)
+    replan_equipment(db, athlete_id, equipment.id)
     db.commit()
     return EquipmentLadder(equipment.name, default_ladder(equipment.name), is_default=True)

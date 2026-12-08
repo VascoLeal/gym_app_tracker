@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session, selectinload
 
+from app.application.progression_service import replan_exercise
 from app.domain.exercise import Exercise, MuscleContribution
 from app.infrastructure.exercise_models import (
     EquipmentModel,
@@ -155,6 +156,7 @@ def edit_exercise(db: Session, exercise_id: int, data: ExerciseInput) -> Exercis
 
     exercise.name = data.name
     exercise.description = data.description
+    previous_equipment_id = exercise.equipment_id
     exercise.equipment_id = _lookup_id(db, EquipmentModel, data.equipment_name, "equipment")
     exercise.movement_category_id = _lookup_id(
         db, MovementCategoryModel, data.movement_category, "movement category"
@@ -171,6 +173,11 @@ def edit_exercise(db: Session, exercise_id: int, data: ExerciseInput) -> Exercis
     db.flush()
 
     _add_muscle_links(db, exercise_id, data)
+
+    # Different equipment means a different ladder of weights, so the
+    # progression engine moves the weeks it owns onto the new one.
+    if exercise.equipment_id != previous_equipment_id:
+        replan_exercise(db, exercise_id)
 
     db.commit()
     return get_exercise(db, exercise_id)  # type: ignore[return-value]
