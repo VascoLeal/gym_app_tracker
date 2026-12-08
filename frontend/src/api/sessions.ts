@@ -29,6 +29,10 @@ export interface PerformedExercise {
   exercise_id: number;
   exercise_name: string;
   order_performed: number;
+  // Who set this week's targets, and the engine's reason for them (see
+  // ExercisePrescription in mesocycles.ts). Null when nothing was planned.
+  plan_source: "athlete" | "projected" | "adjusted" | null;
+  plan_reason: string | null;
   prescribed_sets: PrescribedSet[];
   performed_sets: SetPerformance[];
 }

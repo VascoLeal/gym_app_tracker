@@ -9,6 +9,7 @@ from app.domain.mesocycle import (
     ExercisePrescription,
     MesocycleStatus,
     SetPrescription,
+    set_problem,
 )
 from app.domain.progression import Source
 from app.infrastructure.exercise_models import SetTypeModel, TempoModel
@@ -116,6 +117,20 @@ class WorkoutTemplateNotFound(Exception):
 class WeekOneIsTheAthletes(Exception):
     """Raised when resetting week 1 to auto: week 1 is always the athlete's,
     since every later week is built from it."""
+    pass
+
+
+class InvalidSets(Exception):
+    """Raised when planned sets break a rule: reps out of range, an unknown
+    set type or tempo, and so on. Its message is written for the athlete,
+    and the app shows it as it is."""
+    pass
+
+
+class SetNotInPlan(Exception):
+    """Raised when a save names a set that isn't one of the week's sets
+    (any more): the screen is out of date, for example because the engine
+    dropped that set after the editor was opened."""
     pass
 
 
@@ -822,6 +837,26 @@ class SetPrescriptionInput:
     target_weight: float | None = None
 
 
+def _checked_reference_rows(
+    db: Session, sets: list[SetPrescriptionInput], first_number: int = 1
+) -> tuple[dict[str, SetTypeModel], dict[str, TempoModel]]:
+    """The set type and tempo rows by name, once every set has been checked
+    against them and against the limits in set_problem. An unknown name
+    would otherwise fail in the database as a 500. Messages name the set,
+    counting from first_number."""
+    set_types_by_name = {s.name: s for s in db.query(SetTypeModel).all()}
+    tempos_by_name = {t.name: t for t in db.query(TempoModel).all()}
+    for number, s in enumerate(sets, start=first_number):
+        if s.set_type not in set_types_by_name:
+            raise InvalidSets(f"Set {number}: unknown set type '{s.set_type}'.")
+        if s.tempo not in tempos_by_name:
+            raise InvalidSets(f"Set {number}: unknown tempo '{s.tempo}'.")
+        problem = set_problem(s.rep_range_min, s.rep_range_max, s.target_weight)
+        if problem is not None:
+            raise InvalidSets(f"Set {number}: {problem}")
+    return set_types_by_name, tempos_by_name
+
+
 def add_prescription(
     db: Session,
     template_exercise_id: int,
@@ -858,8 +893,7 @@ def add_prescription(
     if already_planned is not None:
         raise PrescriptionAlreadyExists(already_planned.id)
 
-    set_types_by_name = {s.name: s for s in db.query(SetTypeModel).all()}
-    tempos_by_name = {t.name: t for t in db.query(TempoModel).all()}
+    set_types_by_name, tempos_by_name = _checked_reference_rows(db, sets)
 
     prescription = ExercisePrescriptionModel(
         template_exercise_id=template_exercise_id, week_id=week_id, notes=notes
@@ -1000,9 +1034,10 @@ def add_set_to_prescription(
     _assert_mutable(mesocycle)
     _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
-    set_types_by_name = {s.name: s for s in db.query(SetTypeModel).all()}
-    tempos_by_name = {t.name: t for t in db.query(TempoModel).all()}
     next_set_number = len(prescription.sets) + 1
+    set_types_by_name, tempos_by_name = _checked_reference_rows(
+        db, [set_input], first_number=next_set_number
+    )
 
     new_set = SetPrescriptionModel(
         exercise_prescription_id=exercise_prescription_id,
@@ -1088,20 +1123,25 @@ def edit_set_in_prescription(
     _assert_mutable(mesocycle)
     _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
 
-    if set_type is not None:
-        set_type_row = db.query(SetTypeModel).filter(SetTypeModel.name == set_type).first()
-        set_prescription.set_type_id = set_type_row.id
-    if tempo is not None:
-        tempo_row = db.query(TempoModel).filter(TempoModel.name == tempo).first()
-        set_prescription.tempo_id = tempo_row.id
-    if rep_range_min is not None:
-        set_prescription.rep_range_min = rep_range_min
-    if rep_range_max is not None:
-        set_prescription.rep_range_max = rep_range_max
-    if clear_target_weight:
-        set_prescription.target_weight = None
-    elif target_weight is not None:
-        set_prescription.target_weight = target_weight
+    # The set as it will be, checked as a whole: a new lower rep number has
+    # to fit the upper one already stored, and so on.
+    edited = SetPrescriptionInput(
+        set_type=set_type if set_type is not None else set_prescription.set_type.name,
+        tempo=tempo if tempo is not None else set_prescription.tempo.name,
+        rep_range_min=rep_range_min if rep_range_min is not None else set_prescription.rep_range_min,
+        rep_range_max=rep_range_max if rep_range_max is not None else set_prescription.rep_range_max,
+        target_weight=None if clear_target_weight else (
+            target_weight if target_weight is not None else set_prescription.target_weight
+        ),
+    )
+    set_types_by_name, tempos_by_name = _checked_reference_rows(
+        db, [edited], first_number=set_prescription.set_number
+    )
+    set_prescription.set_type_id = set_types_by_name[edited.set_type].id
+    set_prescription.tempo_id = tempos_by_name[edited.tempo].id
+    set_prescription.rep_range_min = edited.rep_range_min
+    set_prescription.rep_range_max = edited.rep_range_max
+    set_prescription.target_weight = edited.target_weight
 
     _take_over(prescription)
     replan_slots(db, mesocycle.id, [prescription.template_exercise_id])
@@ -1110,7 +1150,74 @@ def edit_set_in_prescription(
     return set_prescription
 
 
-def _prescription_to_domain(row: ExercisePrescriptionModel) -> ExercisePrescription:
+def replace_sets(
+    db: Session,
+    exercise_prescription_id: int,
+    athlete_id: int,
+    sets: list[tuple[int | None, SetPrescriptionInput]],
+) -> ExercisePrescription:
+    """Saves an exercise-week's sets as one change: exactly the list given,
+    in its order. This is what the planning screen's Save does, so an edit is
+    never half-saved and the engine runs once.
+
+    Each entry is (set id, values). A set given with its id is updated in
+    place, so ids stay stable for the sets a workout logs against. One
+    without an id is new, and the week's sets left out are removed; a logged
+    set whose planned set is removed shows as an extra set, as when the
+    engine drops one. Like any change to a week's sets, this makes the week
+    the athlete's (§8), and the engine rebuilds the weeks after it."""
+    prescription = (
+        db.query(ExercisePrescriptionModel)
+        .filter(ExercisePrescriptionModel.id == exercise_prescription_id)
+        .first()
+    )
+    if prescription is None or prescription.template_exercise.workout_template.mesocycle.athlete_id != athlete_id:
+        raise ExercisePrescriptionNotFound(exercise_prescription_id)
+
+    mesocycle = prescription.template_exercise.workout_template.mesocycle
+    _assert_mutable(mesocycle)
+    _assert_slot_week_not_trained(db, prescription.template_exercise, prescription.week_id)
+
+    if not sets:
+        raise InvalidSets("A week's plan needs at least one set.")
+    set_types_by_name, tempos_by_name = _checked_reference_rows(db, [s for _, s in sets])
+    existing = {row.id: row for row in prescription.sets}
+    given_ids = [set_id for set_id, _ in sets if set_id is not None]
+    if len(given_ids) != len(set(given_ids)) or any(i not in existing for i in given_ids):
+        raise SetNotInPlan(exercise_prescription_id)
+
+    for row in list(prescription.sets):
+        if row.id not in given_ids:
+            prescription.sets.remove(row)
+    db.flush()
+    # Set numbers are unique within a week, so the kept sets pass through
+    # negative numbers first: then no update can collide, whatever order the
+    # database applies them in.
+    for row in prescription.sets:
+        row.set_number = -row.set_number
+    db.flush()
+
+    for number, (set_id, values) in enumerate(sets, start=1):
+        row = existing[set_id] if set_id is not None else SetPrescriptionModel()
+        row.set_number = number
+        row.set_type_id = set_types_by_name[values.set_type].id
+        row.tempo_id = tempos_by_name[values.tempo].id
+        row.rep_range_min = values.rep_range_min
+        row.rep_range_max = values.rep_range_max
+        row.target_weight = values.target_weight
+        if set_id is None:
+            prescription.sets.append(row)
+
+    _take_over(prescription)
+    replan_slots(db, mesocycle.id, [prescription.template_exercise_id])
+    db.commit()
+    db.refresh(prescription)
+    return _prescription_to_domain(prescription)
+
+
+def _prescription_to_domain(
+    row: ExercisePrescriptionModel, trained: bool = False
+) -> ExercisePrescription:
     target_rpe = row.week.target_rpe
     return ExercisePrescription(
         id=row.id,
@@ -1119,6 +1226,7 @@ def _prescription_to_domain(row: ExercisePrescriptionModel) -> ExercisePrescript
         notes=row.notes,
         source=row.source,
         reason=row.reason,
+        trained=trained,
         sets=[
             SetPrescription(
                 id=s.id,
@@ -1144,6 +1252,7 @@ def get_week_prescriptions(db: Session, week_id: int, athlete_id: int) -> list[E
         db.query(ExercisePrescriptionModel)
         .options(
             selectinload(ExercisePrescriptionModel.week),
+            selectinload(ExercisePrescriptionModel.template_exercise),
             selectinload(ExercisePrescriptionModel.sets)
             .selectinload(SetPrescriptionModel.set_type),
             selectinload(ExercisePrescriptionModel.sets)
@@ -1152,4 +1261,18 @@ def get_week_prescriptions(db: Session, week_id: int, athlete_id: int) -> list[E
         .filter(ExercisePrescriptionModel.week_id == week_id)
         .all()
     )
-    return [_prescription_to_domain(row) for row in rows]
+    # The training days whose workout for this week is completed: their
+    # exercises' plans for it are locked (_assert_slot_week_not_trained).
+    trained_days = {
+        workout_template_id
+        for (workout_template_id,) in db.query(WorkoutSessionModel.workout_template_id).filter(
+            WorkoutSessionModel.week_id == week_id,
+            WorkoutSessionModel.status == "completed",
+        )
+    }
+    return [
+        _prescription_to_domain(
+            row, trained=row.template_exercise.workout_template_id in trained_days
+        )
+        for row in rows
+    ]

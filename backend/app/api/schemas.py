@@ -219,6 +219,19 @@ class PrescriptionCreateRequest(BaseModel):
     sets: list[SetPrescriptionCreateRequest] = Field(min_length=1)
 
 
+class SetToSave(SetPrescriptionCreateRequest):
+    # The set's id when it already exists, so it's updated in place; left
+    # out for a new set. The rules (reps of at least 1, and so on) are checked
+    # in the service, whose messages are written for the athlete.
+    id: int | None = None
+
+
+class ReplaceSetsRequest(BaseModel):
+    # Every set of the week, in order. An empty list reaches the service,
+    # which explains that a plan needs a set.
+    sets: list[SetToSave]
+
+
 class SetPrescriptionResponse(BaseModel):
     id: int
     set_number: int
@@ -241,6 +254,9 @@ class ExercisePrescriptionResponse(BaseModel):
     # explanation, null for the athlete's own weeks.
     source: str
     reason: str | None
+    # True once this training day's workout for this week is completed: the
+    # plan is history then, and can't be changed.
+    trained: bool
     sets: list[SetPrescriptionResponse]
 
 
@@ -282,6 +298,11 @@ class PerformedExerciseResponse(BaseModel):
     exercise_id: int
     exercise_name: str
     order_performed: int
+    # Who set this week's targets and why (ExercisePrescriptionResponse's
+    # source and reason), so the workout page can explain them. Both null
+    # when nothing was planned for this exercise this week.
+    plan_source: str | None
+    plan_reason: str | None
     prescribed_sets: list[PrescribedSetResponse]
     performed_sets: list[SetPerformanceResponse]
 

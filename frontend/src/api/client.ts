@@ -19,6 +19,20 @@ export class ApiError extends Error {
   }
 }
 
+// FastAPI's error responses look like {"detail": "some message"}. When a
+// request doesn't match the expected shape at all, detail is a list instead,
+// one entry per problem, each with a "msg".
+function errorMessage(detail: unknown, status: number): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((problem) => problem?.msg)
+      .filter((msg): msg is string => typeof msg === "string");
+    if (messages.length > 0) return messages.join(" ");
+  }
+  return `Request failed with status ${status}`;
+}
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
@@ -52,12 +66,8 @@ export async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    // FastAPI's error responses look like: {"detail": "some message"}
     const errorBody = await response.json().catch(() => ({}));
-    throw new ApiError(
-      response.status,
-      errorBody.detail ?? `Request failed with status ${response.status}`
-    );
+    throw new ApiError(response.status, errorMessage(errorBody.detail, response.status));
   }
 
   // 204 No Content responses have no body to parse.

@@ -1,6 +1,6 @@
 # Progression Engine — Design (M4a)
 
-**Status:** signed off on 2026-12-07. The author answered §13's four questions, all as recommended, and agreed with the pushback on D2. Later that day they decided that every exercise keeps a preview, proposed that each athlete sets the weights their own gym has, and confirmed both the preview rule in §5 and the gym weights design in §4. M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here. Both parts (§10) were built the same day. Points that building part 2 settled are marked *as built*.
+**Status:** signed off on 2026-12-07. The author answered §13's four questions, all as recommended, and agreed with the pushback on D2. Later that day they decided that every exercise keeps a preview, proposed that each athlete sets the weights their own gym has, and confirmed both the preview rule in §5 and the gym weights design in §4. M4b builds exactly this (see [the plan](feedback/2026-10-17-testing-feedback.md), §4), and later changes to the engine's rules start here. Both parts (§10) were built the same day. Points that building part 2 settled are marked *as built*. M4c built the planning screens on top on 2026-12-08 (§14); it changed no rule here.
 
 The engine writes every week of a mesocycle after week 1. Before any training it **projects** them as a preview. After each completed workout it **adjusts** the next week from what you actually lifted, and re-projects the weeks after that. You can take over any week by editing it; the engine then leaves that week alone and builds the following weeks from it.
 
@@ -193,7 +193,7 @@ For the strength test, n is the number of working sets in week L. "Heaviest" goe
 
 - Saving any change to an exercise-week's sets makes that whole exercise-week yours (`athlete`). That includes planning it, or adding, editing or removing a set. Editing only its notes doesn't.
 - The engine never changes a week you own, and the weeks after it are projected from it. Week 1 is always yours.
-- **Reset to auto** hands a week back. The engine recomputes it and every week after it, up to the next week you own. The API arrives in M4b and the button in M4c. It refuses week 1, which is always yours, and trained weeks; when the engine leaves the week without a plan, as in a rest week, it answers with none (as built).
+- **Reset to auto** hands a week back. The engine recomputes it and every week after it, up to the next week you own. The API came in M4b and the button in M4c (2026-12-08), which asks before handing the week back. It refuses week 1, which is always yours, and trained weeks; when the engine leaves the week without a plan, as in a rest week, it answers with none (as built).
 - Removing a week's whole plan works like Reset to auto for weeks 2 and later. Removing week 1's plan (only possible before it's trained) also removes the engine's weeks for that exercise, since there's nothing left to build from. The same goes for an exercise whose week 1 was never planned (as built). Weeks you own stay.
 
 ## 9. When it runs, and what it promises
@@ -411,9 +411,10 @@ You also proposed that each athlete sets the weights their gym has. That's desig
   - Finer steps make the jump smaller: with 1.25 kg cable steps it's 7.5 → 8.75.
   - Letting reps climb before the weight goes up would fix this properly. That belongs with volume progression, which is deferred.
 - **M6:** carrying the strength test result into the next block (G2), offering to start the next draft (G3), and Restart.
-- **M4c, the planning screens:**
+- **M4c, the planning screens (built 2026-12-08):**
   - week-1-only input, with projected weeks labelled as previews (C3);
   - faster set entry (C4);
   - editing from the viewer, with Reset to auto (D-2);
-  - reasons on the workout page (E1).
+  - reasons on the workout page (E1), and on the planning screens.
+  - The app now saves a week's sets in one request, `PUT /exercise-prescriptions/{id}/sets`, so the walk runs once per save rather than once per set. The per-set routes stay for app versions from before M4c.
 - **M5, offline conflicts.** Updating in place keeps set ids stable. What to do when a workout logged offline was planned against targets the engine has since changed is M5's question.

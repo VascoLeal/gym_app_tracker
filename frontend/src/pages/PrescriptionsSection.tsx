@@ -1,67 +1,48 @@
-import { useEffect, useState } from "react";
-import { ApiError } from "../api/client";
-import {
-  addPrescription,
-  addSet,
-  editSet,
-  listWeekPrescriptions,
-  removeSet,
-  type ExercisePrescription,
-  type Mesocycle,
-  type SetPrescription,
-  type SetPrescriptionInput,
-} from "../api/mesocycles";
-import { newEditableSet, SetsEditor, type EditableSet } from "../components/SetsEditor";
+import { useState } from "react";
+import type { Mesocycle, TemplateExercise, Week } from "../api/mesocycles";
+import { PlanWeeks, type EditingWeek, type PlanContext } from "../components/PlanWeeks";
+import { planFor, useWeekPlans } from "../components/useWeekPlans";
 
-interface Slot {
-  templateExerciseId: number;
-  exerciseId: number;
-  exerciseName: string;
-  templateName: string;
+// The weeks after week 1, behind a tap so a long block stays short on a
+// phone. They're the engine's preview until a workout adjusts them.
+function LaterWeeks({
+  slot,
+  weeks,
+  context,
+}: {
+  slot: TemplateExercise;
+  weeks: Week[];
+  context: PlanContext;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const first = weeks[0].week_number;
+  const last = weeks[weeks.length - 1].week_number;
+  const range = first === last ? `week ${first}` : `weeks ${first}–${last}`;
+  // Closing would drop an editor open in here, with its unsaved changes.
+  const isEditingHere =
+    context.editing?.slotId === slot.id && weeks.some((w) => w.id === context.editing?.weekId);
+
+  return (
+    <div className="later-weeks">
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={isOpen}
+        disabled={isEditingHere}
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        <span className="set-label">
+          {isOpen ? "Hide" : "Show"} {range}
+        </span>
+      </button>
+      {isOpen && <PlanWeeks slot={slot} weeks={weeks} context={context} />}
+    </div>
+  );
 }
 
-// Both EditableSet rows and persisted SetPrescription responses carry these
-// same five fields — one converter covers turning either into the shape
-// the add/edit-set endpoints expect.
-function toSetInput(s: {
-  set_type: string;
-  tempo: string;
-  rep_range_min: number;
-  rep_range_max: number;
-  target_weight: number | null;
-}): SetPrescriptionInput {
-  return {
-    set_type: s.set_type,
-    tempo: s.tempo,
-    rep_range_min: s.rep_range_min,
-    rep_range_max: s.rep_range_max,
-    target_weight: s.target_weight,
-  };
-}
-
-function toEditable(prescription: ExercisePrescription | undefined): EditableSet[] {
-  if (!prescription || prescription.sets.length === 0) return [newEditableSet()];
-  return prescription.sets
-    .slice()
-    .sort((a, b) => a.set_number - b.set_number)
-    .map((s) => ({
-      id: s.id,
-      set_type: s.set_type,
-      tempo: s.tempo,
-      rep_range_min: s.rep_range_min,
-      rep_range_max: s.rep_range_max,
-      target_weight: s.target_weight,
-    }));
-}
-
-function summarize(prescription: ExercisePrescription | undefined): string {
-  if (!prescription || prescription.sets.length === 0) return "Not planned yet";
-  const sets = prescription.sets;
-  const min = Math.min(...sets.map((s) => s.rep_range_min));
-  const max = Math.max(...sets.map((s) => s.rep_range_max));
-  return `${sets.length} set${sets.length === 1 ? "" : "s"} · ${min}-${max} reps`;
-}
-
+// A draft's Prescriptions tab (C3). Week 1 is the athlete's input; the
+// engine previews every later week from it as soon as it's saved, and any
+// of them can still be changed by hand.
 export function PrescriptionsSection({
   mesocycle,
   token,
@@ -69,185 +50,60 @@ export function PrescriptionsSection({
   mesocycle: Mesocycle;
   token: string;
 }) {
-  const slots: Slot[] = mesocycle.workout_templates.flatMap((template) =>
-    template.exercises.map((te) => ({
-      templateExerciseId: te.id,
-      exerciseId: te.exercise_id,
-      exerciseName: te.exercise_name,
-      templateName: template.name,
-    }))
-  );
+  const { byWeek, error, reloadFrom } = useWeekPlans(mesocycle, token);
+  const [editing, setEditing] = useState<EditingWeek | null>(null);
+
   const weeks = mesocycle.weeks.slice().sort((a, b) => a.week_number - b.week_number);
+  const [firstWeek, ...laterWeeks] = weeks;
 
-  const [byWeek, setByWeek] = useState<Record<number, ExercisePrescription[]> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<{ slot: Slot; weekId: number } | null>(null);
-  const [localSets, setLocalSets] = useState<EditableSet[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
+  if (error) return <p className="auth-error">{error}</p>;
+  if (byWeek === null) return <p>Loading prescriptions…</p>;
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all(weeks.map((w) => listWeekPrescriptions(w.id, token)))
-      .then((results) => {
-        if (cancelled) return;
-        const map: Record<number, ExercisePrescription[]> = {};
-        weeks.forEach((w, i) => {
-          map[w.id] = results[i];
-        });
-        setByWeek(map);
-      })
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Something went wrong."));
-    return () => {
-      cancelled = true;
-    };
-    // Re-fetch only when the mesocycle's own identity changes — refreshFrom()
-    // below patches the affected weeks into state after a save instead.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesocycle.id, token]);
+  const context: PlanContext = {
+    mesocycle,
+    byWeek,
+    token,
+    canChange: mesocycle.status === "draft" || mesocycle.status === "active",
+    editing,
+    onEditingChange: setEditing,
+    onChanged: reloadFrom,
+  };
 
-  function prescriptionFor(weekId: number, templateExerciseId: number) {
-    return byWeek?.[weekId]?.find((p) => p.template_exercise_id === templateExerciseId);
-  }
-
-  // Saving a week makes it yours, and the progression engine rebuilds every
-  // week after it from it, so all of those are fetched again.
-  async function refreshFrom(weekId: number) {
-    const from = weeks.find((w) => w.id === weekId)?.week_number ?? 1;
-    const affected = weeks.filter((w) => w.week_number >= from);
-    const results = await Promise.all(affected.map((w) => listWeekPrescriptions(w.id, token)));
-    setByWeek((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev };
-      affected.forEach((w, i) => {
-        next[w.id] = results[i];
-      });
-      return next;
-    });
-  }
-
-  function openEditor(slot: Slot, weekId: number) {
-    setExpanded({ slot, weekId });
-    setLocalSets(toEditable(prescriptionFor(weekId, slot.templateExerciseId)));
-    setError(null);
-  }
-
-  async function handleSave() {
-    if (!expanded) return;
-    setIsSaving(true);
-    setError(null);
-    try {
-      const existing = prescriptionFor(expanded.weekId, expanded.slot.templateExerciseId);
-      if (!existing) {
-        await addPrescription(
-          expanded.slot.templateExerciseId,
-          { week_id: expanded.weekId, sets: localSets.map(toSetInput) },
-          token
-        );
-      } else {
-        const remainingExisting = new Map<number, SetPrescription>(
-          existing.sets.map((s) => [s.id, s])
-        );
-        for (const row of localSets) {
-          if (row.id === undefined) {
-            await addSet(existing.id, toSetInput(row), token);
-            continue;
-          }
-          const before = remainingExisting.get(row.id);
-          remainingExisting.delete(row.id);
-          const changed =
-            !before ||
-            before.set_type !== row.set_type ||
-            before.tempo !== row.tempo ||
-            before.rep_range_min !== row.rep_range_min ||
-            before.rep_range_max !== row.rep_range_max ||
-            before.target_weight !== row.target_weight;
-          if (changed) {
-            await editSet(
-              row.id,
-              {
-                ...toSetInput(row),
-                target_weight: row.target_weight ?? undefined,
-                clear_target_weight: row.target_weight === null,
-              },
-              token
-            );
-          }
-        }
-        // Anything left here was removed from the editor by the user.
-        for (const removed of remainingExisting.values()) {
-          await removeSet(removed.id, token);
-        }
-      }
-      await refreshFrom(expanded.weekId);
-      setExpanded(null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  if (byWeek === null) {
-    return <p>Loading prescriptions…</p>;
-  }
+  const days = mesocycle.workout_templates
+    .slice()
+    .sort((a, b) => a.order_in_split - b.order_in_split);
 
   return (
     <div className="prescriptions-section">
-      {error && <p className="auth-error">{error}</p>}
-      {slots.map((slot) => {
-        return (
-          <div key={slot.templateExerciseId} className="prescription-slot">
-            <h3>
-              {slot.exerciseName} <span className="exercise-picker-meta">({slot.templateName})</span>
-            </h3>
-            <table className="prescription-week-table">
-              <tbody>
-                {weeks.map((week) => {
-                  const prescription = prescriptionFor(week.id, slot.templateExerciseId);
-                  const isExpanded =
-                    expanded?.slot.templateExerciseId === slot.templateExerciseId &&
-                    expanded.weekId === week.id;
-                  return (
-                    <tr key={week.id}>
-                      <td>
-                        Week {week.week_number}
-                        {week.is_deload ? " (deload)" : ""}
-                        {week.target_rpe != null ? ` · target RPE ${week.target_rpe}` : ""}
-                      </td>
-                      {isExpanded ? (
-                        <td>
-                          <SetsEditor sets={localSets} onChange={setLocalSets} />
-                          <button type="button" onClick={handleSave} disabled={isSaving}>
-                            {isSaving ? "Saving…" : "Save"}
-                          </button>
-                          <button
-                            type="button"
-                            className="link-button"
-                            onClick={() => setExpanded(null)}
-                          >
-                            Cancel
-                          </button>
-                        </td>
-                      ) : (
-                        <td>
-                          {summarize(prescription)}{" "}
-                          <button
-                            type="button"
-                            className="link-button"
-                            onClick={() => openEditor(slot, week.id)}
-                          >
-                            {prescription ? "Edit" : "Plan"}
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        );
-      })}
+      <p className="exercise-picker-meta">
+        Plan week 1 of each exercise. The engine previews the weeks after it in your gym's
+        weights, then adjusts each week after your workouts.
+      </p>
+      {days.flatMap((day) =>
+        day.exercises
+          .slice()
+          .sort((a, b) => a.order_in_workout - b.order_in_workout)
+          .map((slot) => {
+            const hasLaterPlans = laterWeeks.some((w) => planFor(byWeek, w.id, slot.id));
+            return (
+              <div key={slot.id} className="prescription-slot">
+                <h3>
+                  {slot.exercise_name}{" "}
+                  <span className="exercise-picker-meta">({day.name})</span>
+                </h3>
+                <PlanWeeks slot={slot} weeks={[firstWeek]} context={context} />
+                {laterWeeks.length > 0 &&
+                  (planFor(byWeek, firstWeek.id, slot.id) || hasLaterPlans ? (
+                    <LaterWeeks slot={slot} weeks={laterWeeks} context={context} />
+                  ) : (
+                    <p className="exercise-picker-meta">
+                      Weeks 2–{mesocycle.number_of_weeks} are filled in once week 1 is planned.
+                    </p>
+                  ))}
+              </div>
+            );
+          })
+      )}
     </div>
   );
 }
