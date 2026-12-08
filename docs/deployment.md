@@ -80,6 +80,8 @@ After the migrations and the seed, every build reruns the progression engine for
 
 **N1's deploy** has no migration either. Changing or removing a logged set uses routes only the new backend has, and logging a forgotten set into a completed workout needs its new rules. Until the backend is live, those fail with "Not Found" or "Session is 'completed', not in progress." and change nothing, while logging during a workout keeps working throughout. Once both show as live, close the app completely and reopen it. An app still open from before keeps working against the new backend, which now refuses a value out of range, such as an RPE of 85, with a message.
 
+**N2's deploy** has no migration, and nothing it changes is stored differently. Until the backend is live, the new app's lengths under 4 or over 12 weeks are refused, in the old backend's words ("Input should be greater than or equal to 4"), and its other refusals keep their old wording, ids included. Everything else, editing a draft's details and renaming included, works against either backend. An app still open from before keeps working against the new backend.
+
 ## Adding or removing users
 
 `REGISTRATION_ALLOWED_EMAILS` only controls who can **create** an account. To let someone else in, add their email to the list on `voacs-api` (comma-separated, no spaces needed) and save; Render restarts the backend with the new list. They then register normally.
