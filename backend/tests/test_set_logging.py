@@ -1,5 +1,7 @@
-"""Rules for logging a set: only into an in-progress session, each prescribed
-set once, and warm-up sets carry no target RPE."""
+"""Rules for logging a set: into a workout in progress, or a completed one
+while its mesocycle is active (test_set_corrections.py covers those changes);
+each prescribed set once; values within range; and warm-up sets carry no
+target RPE."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -131,11 +133,53 @@ def test_the_same_prescribed_set_cannot_be_logged_twice(client, session):
     assert len(logged["performed_exercises"][0]["performed_sets"]) == 1
 
 
-@pytest.mark.parametrize("ending", ["complete", "abandon"])
-def test_sets_cannot_be_logged_once_the_session_has_ended(client, session, ending):
+def test_sets_cannot_be_logged_into_an_abandoned_workout(client, session):
     assert _log(client, session, 1).status_code == 201
-    client.post(f"/workout-sessions/{session['id']}/{ending}")
+    client.post(f"/workout-sessions/{session['id']}/abandon")
 
     late = _log(client, session, 2)
     assert late.status_code == 409
-    assert "not in progress" in late.json()["detail"]
+    assert late.json()["detail"] == "This workout was abandoned, so its sets can't be changed."
+
+
+def test_a_set_forgotten_before_complete_can_still_be_logged(client, session):
+    # Reverses M1's rule (2026-11-23): the engine reruns from every workout,
+    # so a completed one can take a late set (decided 2026-12-08).
+    assert _log(client, session, 1).status_code == 201
+    client.post(f"/workout-sessions/{session['id']}/complete")
+
+    assert _log(client, session, 2, actual_weight=65.0).status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("performance", "message"),
+    [
+        ({"actual_rpe": 85}, "RPE goes from 1 to 10."),
+        ({"actual_rpe": 0}, "RPE goes from 1 to 10."),
+        ({"actual_reps": 812}, "Reps must be between 0 and 100."),
+        ({"actual_weight": -60.0}, "A weight must be between 0 and 1000 kg."),
+    ],
+)
+def test_a_value_out_of_range_is_refused_in_words(client, session, performance, message):
+    response = _log(client, session, 1, **performance)
+    assert response.status_code == 422
+    assert response.json()["detail"] == message
+
+    logged = client.get(f"/workout-sessions/{session['id']}").json()
+    assert logged["performed_exercises"][0]["performed_sets"] == []
+
+
+def test_the_limits_themselves_are_fine_and_so_are_partial_reps(client, session):
+    assert _log(client, session, 0, actual_weight=0.0, actual_reps=0, actual_rpe=None).status_code == 201
+    assert _log(client, session, 1, actual_reps=7.5, actual_rpe=10.0).status_code == 201
+    assert _log(client, session, 2, actual_weight=1000.0, actual_reps=100, actual_rpe=1.0).status_code == 201
+
+
+def test_a_set_logged_after_a_removal_gets_a_new_number(client, session):
+    first = _log(client, session, 1).json()
+    second = _log(client, session, 2).json()
+    assert (first["set_number"], second["set_number"]) == (1, 2)
+
+    assert client.delete(f"/set-performances/{first['id']}").status_code == 204
+    again = _log(client, session, 1).json()
+    assert again["set_number"] == 3  # not 2, which the second set still has
