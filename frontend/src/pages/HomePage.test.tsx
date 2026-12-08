@@ -85,6 +85,7 @@ describe("HomePage", () => {
     renderHome();
 
     await screen.findByText("Block A");
+    expect(draftCard("Block A").getByText("Draft · 6 weeks · 2 training days · Final week: Rest")).toBeTruthy();
     expect(draftCard("Block A").getByText("Up next")).toBeTruthy();
     expect(draftCard("Block B").queryByText("Up next")).toBeNull();
     expect(draftCard("Block A").getByRole("button", { name: "Move Block A up" })).toHaveProperty("disabled", true);
@@ -138,6 +139,41 @@ describe("HomePage", () => {
 
     fireEvent.click(stopped);
     expect(onViewMesocycle).toHaveBeenCalledWith(9);
+  });
+
+  it("says 1 week and 1 training day, and names a normal final week plainly (B6)", async () => {
+    serve([mesocycle(2, "Test week", { number_of_weeks: 1, final_week_strategy: "normal", training_days_per_week: 1 })]);
+    renderHome();
+
+    expect(await screen.findByText("Draft · 1 week · 1 training day · Final week: Normal")).toBeTruthy();
+  });
+
+  it("shows why a workout can't start, and reloads so Continue Workout appears (B2)", async () => {
+    // Started on another phone: this screen still offers Start Workout.
+    let list = [ACTIVE];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          list = [{ ...ACTIVE, in_progress_session_id: 77 }];
+          return new Response(
+            JSON.stringify({ detail: "The Pull workout is already in progress. Continue it instead." }),
+            { status: 409 }
+          );
+        }
+        return new Response(JSON.stringify(list), { status: 200 });
+      })
+    );
+    const onOpenSession = vi.fn();
+    renderHome({ onOpenSession });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Start Workout" }));
+
+    expect(
+      await screen.findByText("The Pull workout is already in progress. Continue it instead.")
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue Workout" }));
+    expect(onOpenSession).toHaveBeenCalledWith(77);
   });
 
   it("shows no History heading while nothing has finished", async () => {

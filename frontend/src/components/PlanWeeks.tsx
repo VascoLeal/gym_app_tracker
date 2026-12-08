@@ -10,9 +10,10 @@ import {
   type Week,
 } from "../api/mesocycles";
 import { PLAN_SOURCE_LABELS } from "../constants";
-import { isRestWeek, summarizePlannedSets, weekTitle } from "../format";
+import { isRestWeek, weekRange, weekTitle } from "../format";
 import { ConfirmButton } from "./ConfirmButton";
 import { draftFrom, newDraftSet, readDraftSets, type DraftSet } from "./draftSets";
+import { PlannedSets } from "./PlannedSets";
 import { SetsEditor } from "./SetsEditor";
 import { planFor } from "./useWeekPlans";
 import { Why } from "./Why";
@@ -127,15 +128,20 @@ function WeekRow({
     }
   }
 
-  function summary(): string {
-    if (plan && plan.sets.length > 0) return summarizePlannedSets(sortedSets(plan));
+  // What a week with no sets says instead.
+  function emptyText(): string {
     if (isRestWeek(week, mesocycle)) return "Rest week: no workouts.";
     if (n === 1 || !context.canChange) return "Not planned yet";
     return "The engine fills this in once week 1 is planned.";
   }
 
   function editorHint(): string {
-    if (n === 1) return `The engine builds weeks 2–${mesocycle.number_of_weeks} from week 1.`;
+    if (n === 1) {
+      // A 1-week block has nothing after week 1 for the engine to build.
+      return hasLaterWeeks
+        ? `The engine builds ${weekRange(2, mesocycle.number_of_weeks)} from week 1.`
+        : "";
+    }
     const later = hasLaterWeeks ? " and builds the weeks after it from your plan" : "";
     if (isEnginesWeek) {
       return `Saving makes week ${n} yours: the engine stops changing it${later}. Reset to auto hands it back.`;
@@ -178,7 +184,11 @@ function WeekRow({
         </div>
       ) : (
         <>
-          <span className="plan-week-sets">{summary()}</span>
+          {plan && plan.sets.length > 0 ? (
+            <PlannedSets className="plan-week-sets" sets={sortedSets(plan)} />
+          ) : (
+            <span className="plan-week-sets">{emptyText()}</span>
+          )}
           {plan?.reason && <Why label="Why?" text={plan.reason} />}
           {canAct && (plan || n === 1) && (
             <div className="plan-week-actions">

@@ -81,10 +81,12 @@ const SESSION_31 = {
 };
 
 // Every write is recorded and answered with no content, except a correction
-// to a logged set, which the next read of its workout shows, like the API.
+// to a logged set, which the next read of its workout shows, like the API,
+// and a rename, which answers with the renamed mesocycle.
 function serve(mesocycleOverrides: Record<string, unknown> = {}) {
   const writes: { method: string; url: string; body: unknown }[] = [];
   const session30 = structuredClone(SESSION_30);
+  let mesocycle = { ...MESOCYCLE, ...mesocycleOverrides };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -100,9 +102,13 @@ function serve(mesocycleOverrides: Record<string, unknown> = {}) {
           Object.assign(logged, body);
           return json(logged);
         }
+        if (init.method === "PATCH" && url.endsWith("/mesocycles/5")) {
+          mesocycle = { ...mesocycle, ...body };
+          return json(mesocycle);
+        }
         return new Response(null, { status: 204 });
       }
-      if (url.endsWith("/mesocycles/5")) return json({ ...MESOCYCLE, ...mesocycleOverrides });
+      if (url.endsWith("/mesocycles/5")) return json(mesocycle);
       if (url.endsWith("/mesocycles/5/sessions")) return json(SESSIONS);
       if (url.endsWith("/weeks/101/prescriptions")) return json(WEEK_1_PLANS);
       if (url.endsWith("/weeks/102/prescriptions")) return json(WEEK_2_PLANS);
@@ -152,10 +158,17 @@ describe("MesocycleViewerPage", () => {
     render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
 
     expect(await screen.findByText("Week 1 · Day 2 of 2")).toBeTruthy();
-    expect(screen.getByText(/Final week: Reduced load \(deload\)/)).toBeTruthy();
+    // The final week's name has no "(deload)" (B6).
+    expect(screen.getByText("3 weeks · Final week: Reduced load · Active")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Day 1 · Push" })).toBeTruthy();
-    // Closed, an exercise shows the current week's plan, repeated sets collapsed.
-    expect(screen.getByText("Week 1: 20 kg × 8–10 warm-up, 2 sets of 60 kg × 8–10")).toBeTruthy();
+    // Closed, an exercise shows the current week's plan, repeated sets
+    // collapsed; a mixed week reads as a list, one line per group (B7).
+    const bench = screen.getByRole("button", { name: /Bench Press/ });
+    expect(Array.from(bench.querySelectorAll(".planned-sets-line"), (l) => l.textContent)).toEqual([
+      "Week 1:",
+      "20 kg × 8–10 warm-up",
+      "2 sets of 60 kg × 8–10",
+    ]);
     expect(screen.getByText("Week 1: Not planned yet")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Bench Press/ }));
@@ -348,6 +361,33 @@ describe("MesocycleViewerPage", () => {
     ]);
   });
 
+  it("renames the running mesocycle, and only its name (B1)", async () => {
+    const writes = serve();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Bench Press/ }));
+    expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    // Its length and final week are fixed once it has started.
+    expect(screen.queryByLabelText(/Length/)).toBeNull();
+    expect(screen.queryByLabelText("Final week")).toBeNull();
+    // While the name is open, nothing else can be opened.
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    const name = screen.getByLabelText("Name") as HTMLInputElement;
+    expect(name.value).toBe("Spring Block");
+
+    fireEvent.change(name, { target: { value: "  Summer Block " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+
+    expect(await screen.findByRole("heading", { name: "Summer Block" })).toBeTruthy();
+    expect(writes).toEqual([
+      { method: "PATCH", url: expect.stringContaining("/mesocycles/5"), body: { name: "Summer Block" } },
+    ]);
+    expect(screen.getByRole("button", { name: "Rename" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+  });
+
   it("deletes the mesocycle with its workouts after confirming (D-3)", async () => {
     const writes = serve();
     render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
@@ -369,11 +409,13 @@ describe("MesocycleViewerPage", () => {
     const onDone = vi.fn();
     render(<MesocycleViewerPage mesocycleId={5} onDone={onDone} />);
 
-    expect(await screen.findByText(/Final week: Reduced load \(deload\) · Stopped/)).toBeTruthy();
-    // No "where you are" or "this week" once it's over, and nothing to stop.
+    expect(await screen.findByText(/Final week: Reduced load · Stopped/)).toBeTruthy();
+    // No "where you are" or "this week" once it's over, nothing to stop, and
+    // no new name for it (B1).
     expect(screen.queryByText("Week 1 · Day 2 of 2")).toBeNull();
-    expect(screen.queryByText(/^Week 1: /)).toBeNull();
+    expect(screen.queryByText(/^Week 1:/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop mesocycle" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
     // Its plan and workouts are still there to look back on.
     fireEvent.click(screen.getByRole("button", { name: /Bench Press/ }));
     expect(screen.getByText("Week 1 · RPE 7")).toBeTruthy();

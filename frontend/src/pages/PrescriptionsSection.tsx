@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Mesocycle, TemplateExercise, Week } from "../api/mesocycles";
 import { PlanWeeks, type EditingWeek, type PlanContext } from "../components/PlanWeeks";
 import { planFor, useWeekPlans } from "../components/useWeekPlans";
+import { weekRange } from "../format";
 
 // The weeks after week 1, behind a tap so a long block stays short on a
 // phone. They're the engine's preview until a workout adjusts them.
@@ -17,7 +18,7 @@ function LaterWeeks({
   const [isOpen, setIsOpen] = useState(false);
   const first = weeks[0].week_number;
   const last = weeks[weeks.length - 1].week_number;
-  const range = first === last ? `week ${first}` : `weeks ${first}–${last}`;
+  const range = weekRange(first, last);
   // Closing would drop an editor open in here, with its unsaved changes.
   const isEditingHere =
     context.editing?.slotId === slot.id && weeks.some((w) => w.id === context.editing?.weekId);
@@ -76,8 +77,9 @@ export function PrescriptionsSection({
   return (
     <div className="prescriptions-section">
       <p className="exercise-picker-meta">
-        Plan week 1 of each exercise. The engine previews the weeks after it in your gym's
-        weights, then adjusts each week after your workouts.
+        {laterWeeks.length > 0
+          ? "Plan week 1 of each exercise. The engine previews the rest of the mesocycle from it in your gym's weights, then adjusts the plan after each workout."
+          : "Plan week 1 of each exercise. It's this mesocycle's only week, so the engine has nothing to preview."}
       </p>
       {days.flatMap((day) =>
         day.exercises
@@ -97,7 +99,10 @@ export function PrescriptionsSection({
                     <LaterWeeks slot={slot} weeks={laterWeeks} context={context} />
                   ) : (
                     <p className="exercise-picker-meta">
-                      Weeks 2–{mesocycle.number_of_weeks} are filled in once week 1 is planned.
+                      {laterWeeks.length === 1
+                        ? "Week 2 is"
+                        : `Weeks 2–${mesocycle.number_of_weeks} are`}{" "}
+                      filled in once week 1 is planned.
                     </p>
                   ))}
               </div>

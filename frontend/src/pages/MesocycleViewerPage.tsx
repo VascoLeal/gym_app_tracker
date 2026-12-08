@@ -3,6 +3,7 @@ import { useAuth } from "../auth/AuthContext";
 import { ApiError } from "../api/client";
 import {
   deleteMesocycle,
+  editMesocycle,
   getMesocycle,
   listMesocycleSessions,
   stopMesocycle,
@@ -21,6 +22,8 @@ import {
   type WorkoutSession,
 } from "../api/sessions";
 import { ConfirmButton } from "../components/ConfirmButton";
+import { MesocycleDetailsForm } from "../components/MesocycleDetailsForm";
+import { PlannedSets } from "../components/PlannedSets";
 import { PlanWeeks, type EditingWeek, type PlanContext } from "../components/PlanWeeks";
 import { SetForm, type LoggedValues } from "../components/SetForm";
 import { planFor, useWeekPlans } from "../components/useWeekPlans";
@@ -30,7 +33,7 @@ import {
   finalWeekLabel,
   positionLabel,
   statusLabel,
-  summarizePlannedSets,
+  weeksLabel,
 } from "../format";
 
 const SESSION_STATUS_LABELS: Record<SessionSummary["status"], string> = {
@@ -55,10 +58,15 @@ function ExercisePlan({ slot, context }: { slot: TemplateExercise; context: Plan
   // Closing would drop an editor open in here, with its unsaved changes.
   const isEditingHere = context.editing?.slotId === slot.id;
 
-  function currentPlan(weekId: number): string {
-    const plan = planFor(byWeek, weekId, slot.id);
-    if (!plan || plan.sets.length === 0) return "Not planned yet";
-    return summarizePlannedSets(plan.sets.slice().sort((a, b) => a.set_number - b.set_number));
+  // The current week's sets, under the exercise's name while it's closed.
+  function currentPlan(week: { id: number; week_number: number }) {
+    const plan = planFor(byWeek, week.id, slot.id);
+    const heading = `Week ${week.week_number}:`;
+    if (!plan || plan.sets.length === 0) {
+      return <span className="set-target">{heading} Not planned yet</span>;
+    }
+    const sets = plan.sets.slice().sort((a, b) => a.set_number - b.set_number);
+    return <PlannedSets className="set-target" heading={heading} sets={sets} />;
   }
 
   return (
@@ -71,11 +79,7 @@ function ExercisePlan({ slot, context }: { slot: TemplateExercise; context: Plan
         onClick={() => setIsOpen(!isOpen)}
       >
         <span className="set-label">{slot.exercise_name}</span>
-        {!isOpen && currentWeek && (
-          <span className="set-target">
-            Week {currentWeek.week_number}: {currentPlan(currentWeek.id)}
-          </span>
-        )}
+        {!isOpen && currentWeek && currentPlan(currentWeek)}
       </button>
       {isOpen && <PlanWeeks slot={slot} weeks={weeks} context={context} />}
     </div>
@@ -117,15 +121,16 @@ function SessionSet({
   if (correcting === rowKey) {
     return (
       <li className="viewer-set-open">
-        <span className="viewer-week-label">{label}</span>
-        <p className="plan-hint">The engine rebuilds the weeks after this workout from your change.</p>
         <SetForm
+          heading={<span className="viewer-week-label">{label}</span>}
           prescribed={prescribed}
           logged={performed}
           onSubmit={onSubmit}
           onCancel={() => onCorrectingChange(null)}
           onRemove={onRemove}
-        />
+        >
+          <p className="plan-hint">The engine rebuilds the weeks after this workout from your change.</p>
+        </SetForm>
       </li>
     );
   }
@@ -310,6 +315,7 @@ export function MesocycleViewerPage({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditingWeek | null>(null);
   const [correcting, setCorrecting] = useState<string | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
   const plans = useWeekPlans(mesocycle, token);
 
   useEffect(() => {
@@ -380,12 +386,13 @@ export function MesocycleViewerPage({
     ? (mesocycle.weeks.find((w) => w.week_number === mesocycle.current_week_number) ??
       mesocycle.weeks[0])
     : undefined;
+  // One thing open at a time: a week's plan, a workout's set, or the name.
+  const nothingElseOpen = editing === null && correcting === null && !isRenaming;
   const context: PlanContext = {
     mesocycle,
     byWeek,
     token,
-    // Not while a workout's set is open: one thing open at a time.
-    canChange: isActive && correcting === null,
+    canChange: isActive && correcting === null && !isRenaming,
     editing,
     onEditingChange: setEditing,
     onChanged: plans.reloadFrom,
@@ -397,7 +404,26 @@ export function MesocycleViewerPage({
       <button type="button" className="link-button back-link" onClick={onDone}>
         ← Home
       </button>
-      <h1>{mesocycle.name}</h1>
+      {isRenaming ? (
+        // Only the name: a running mesocycle's shape is fixed (B1).
+        <MesocycleDetailsForm
+          initial={{
+            name: mesocycle.name,
+            number_of_weeks: mesocycle.number_of_weeks,
+            final_week_strategy: mesocycle.final_week_strategy,
+          }}
+          nameOnly
+          saveLabel="Save name"
+          savingLabel="Saving…"
+          onSave={async ({ name }) => {
+            setMesocycle(await editMesocycle(mesocycleId, { name }, token));
+            setIsRenaming(false);
+          }}
+          onCancel={() => setIsRenaming(false)}
+        />
+      ) : (
+        <h1>{mesocycle.name}</h1>
+      )}
       {isActive && mesocycle.current_day_number !== null && (
         <p className="position-label">
           {positionLabel(
@@ -408,9 +434,19 @@ export function MesocycleViewerPage({
         </p>
       )}
       <p className="card-meta">
-        {mesocycle.number_of_weeks} weeks · Final week:{" "}
+        {weeksLabel(mesocycle.number_of_weeks)} · Final week:{" "}
         {finalWeekLabel(mesocycle.final_week_strategy)} · {statusLabel(mesocycle.status)}
       </p>
+      {isActive && !isRenaming && (
+        <button
+          type="button"
+          className="small-button details-button"
+          disabled={!nothingElseOpen}
+          onClick={() => setIsRenaming(true)}
+        >
+          Rename
+        </button>
+      )}
       {error && <p className="auth-error">{error}</p>}
 
       <h2 className="section-heading">Plan</h2>
@@ -440,7 +476,8 @@ export function MesocycleViewerPage({
                 token={token}
                 context={{
                   // A workout in progress is changed on the workout page.
-                  canCorrect: isActive && summary.status === "completed" && editing === null,
+                  canCorrect:
+                    isActive && summary.status === "completed" && editing === null && !isRenaming,
                   correcting,
                   onCorrectingChange: setCorrecting,
                 }}

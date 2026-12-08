@@ -9,7 +9,7 @@ import {
 } from "../api/mesocycles";
 import { startSession } from "../api/sessions";
 import { ConfirmButton } from "../components/ConfirmButton";
-import { finalWeekLabel, positionLabel, statusLabel } from "../format";
+import { finalWeekLabel, positionLabel, statusLabel, weeksLabel } from "../format";
 
 function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "Something went wrong.";
@@ -31,6 +31,7 @@ function DraftCard({
   onDelete: (mesocycle: Mesocycle) => Promise<void>;
 }) {
   const days = mesocycle.training_days_per_week;
+  const daysLabel = `${days} training day${days === 1 ? "" : "s"}`;
   return (
     <div className="mesocycle-card draft-card">
       <div className="draft-card-header">
@@ -39,8 +40,8 @@ function DraftCard({
         {index === 0 && <span className="set-badge up-next">Up next</span>}
       </div>
       <p className="card-meta">
-        Draft · {mesocycle.number_of_weeks} weeks · {days} training day{days === 1 ? "" : "s"} ·
-        Final week: {finalWeekLabel(mesocycle.final_week_strategy)}
+        Draft · {weeksLabel(mesocycle.number_of_weeks)} · {daysLabel} · Final week:{" "}
+        {finalWeekLabel(mesocycle.final_week_strategy)}
       </p>
       <button type="button" onClick={() => onEdit(mesocycle.id)}>
         Continue planning
@@ -119,6 +120,10 @@ export function HomePage({
       onOpenSession(session.id);
     } catch (err) {
       setError(errorMessage(err));
+      // A refusal usually means this screen is out of date, for example a
+      // workout was started on another phone: reloading turns the button
+      // into Continue Workout, as the message says (B2).
+      refresh();
     } finally {
       setIsStarting(false);
     }
@@ -238,7 +243,7 @@ export function HomePage({
               >
                 <span className="set-label">{m.name}</span>
                 <span className="set-target">
-                  {statusLabel(m.status)} · {m.number_of_weeks} weeks · {m.sessions_completed}{" "}
+                  {statusLabel(m.status)} · {weeksLabel(m.number_of_weeks)} · {m.sessions_completed}{" "}
                   workout{m.sessions_completed === 1 ? "" : "s"} done
                 </span>
               </button>

@@ -33,6 +33,8 @@ class MesocycleAlreadyComplete(Exception):
 
 
 class SessionAlreadyInProgress(Exception):
+    """args[0] is the training day of the workout in progress, so the
+    refusal can say which one it is."""
     pass
 
 
@@ -132,7 +134,7 @@ def start_session(db: Session, mesocycle_id: int, athlete_id: int) -> WorkoutSes
         .first()
     )
     if existing is not None:
-        raise SessionAlreadyInProgress(existing.id)
+        raise SessionAlreadyInProgress(existing.workout_template.name)
 
     week_number, next_template = current_position(mesocycle)
     if next_template is None:

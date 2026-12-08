@@ -23,7 +23,7 @@ Numbers in brackets (#n) refer to the author's list in the appendix.
 
 ### A. Workout page
 
-**A1. Notes take too much room (#1).** ☑ Built 2026-12-08 (N1). _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
+**A1. Notes take too much room (#1).** ☑ Built 2026-12-08 (N1). After the phone check, "+ Note" moved onto the set's heading line, at its right end, at the author's request. _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
 
 **A2. Collapse exercises (#8).** ☑ Built 2026-12-08 (N1), as proposed. "Collapse all" shows only with two or more exercises, and reads "Expand all" once every one is collapsed. _Proposed:_
 - Tapping an exercise's name collapses its sets, leaving the name and "2/4 sets"; tapping again opens them.
@@ -41,29 +41,29 @@ Numbers in brackets (#n) refer to the author's list in the appendix.
 
 ### B. Planning
 
-**B1. Change a draft's details (#10, finding 1).** ☐ _Proposed:_
+**B1. Change a draft's details (#10, finding 1).** ☑ Built 2026-12-08 (N2), as proposed. "Edit details" sits under a draft's name in the builder, and "Rename" under the running mesocycle's name in the viewer. Shortening asks first only about plans the athlete made; the engine's weeks go without asking, since it would rebuild them. _Proposed:_
 - An "Edit details" form on a draft, for its name, length and final week.
 - Renaming the active mesocycle from the viewer.
 - Shortening a draft removes the weeks past its new end. If any of them is yours, it asks first.
 
-**B2. Messages that name things (#11, finding 2).** ☐ _Agreed:_
+**B2. Messages that name things (#11, finding 2).** ☑ Built 2026-12-08 (N2). A workout in progress reads "The Push A workout is already in progress. Continue it instead.", and Home reloads after a refused start, so its button turns into Continue Workout. The sweep covered every refusal the app can show, including not-found ones ("Training day not found.") and a second tap on Complete ("This workout is already completed."). _Agreed:_
 - "Push/Pull block is already running. Stop it before starting this one."
 - The same for a workout in progress, naming its day.
 - A sweep of the other refusals the app can show, for internal words such as "Mesocycle is 'active', not draft".
 
-**B3. Remove "All sets at once" (#2).** ☐ _Agreed._ This reverses that part of M4c (C4): most exercises mix set types, tempos and reps, so the shared row was usually empty. Duplicate, and Add set copying the previous set, both stay.
+**B3. Remove "All sets at once" (#2).** ☑ Built 2026-12-08 (N2). _Agreed._ This reverses that part of M4c (C4): most exercises mix set types, tempos and reps, so the shared row was usually empty. Duplicate, and Add set copying the previous set, both stay.
 
-**B4. Labels on the set type and tempo boxes (#3).** ☐ _Agreed:_ "Set type" and "Tempo" above them, like "Min reps", and the tempo choices read Normal, Slow, Explosive, Paused. Elsewhere tempo still reads "slow tempo", since there's no label there to say what it is.
+**B4. Labels on the set type and tempo boxes (#3).** ☑ Built 2026-12-08 (N2). _Agreed:_ "Set type" and "Tempo" above them, like "Min reps", and the tempo choices read Normal, Slow, Explosive, Paused. Elsewhere tempo still reads "slow tempo", since there's no label there to say what it is.
 
-**B5. Length from 1 to 52 weeks, 4 by default (#4).** ☐
+**B5. Length from 1 to 52 weeks, 4 by default (#4).** ☑ Built 2026-12-08 (N2), with Q3 answered as recommended. A block with a single training week (1 week, or 2 ending in a deload) targets RPE 7: there's nothing to ramp over, so it stays at the ramp's start, as every block's week 1 does. At length 1 the Final week box shows Normal and can't be changed, and going back to a longer length restores what was chosen.
 - _Proposed (Q3):_ 1–52, with one rule: a 1-week mesocycle can only end Normal. Its only week is week 1, which you plan yourself, so there's no separate last week to deload or test.
 - No migration is needed: nothing in the database enforces 4–12.
 - **Reversal** of the 4–12 range (2026-08-29).
 - ⚠️ **Long blocks:** the preview keeps growing about 5% a week, one step at most, so the late weeks of a 20-week block preview far above what you'll lift. It's a preview: after each workout, the next week is reset from what you actually lifted.
 
-**B6. Final-week names (#5, #6).** ☐ _Agreed:_ one set of names everywhere: Normal, Reduced load, Rest, Strength test. They appear in the Final week list, in the line under a mesocycle's name ("4 weeks · Final week: Rest · Draft") in the builder and the viewer, and on Home's draft cards.
+**B6. Final-week names (#5, #6).** ☑ Built 2026-12-08 (N2), as agreed. A final week's heading in a plan uses the same names ("Week 8 · Rest"); a normal final week has no heading of its own. _Agreed:_ one set of names everywhere: Normal, Reduced load, Rest, Strength test. They appear in the Final week list, in the line under a mesocycle's name ("4 weeks · Final week: Rest · Draft") in the builder and the viewer, and on Home's draft cards.
 
-**B7. Mixed plans read as a list (#7).** ☐ _Proposed (Q4):_ one line per group of identical sets, wherever a week's plan is summarised (the Prescriptions tab and the viewer). A plan with one group stays one line, as "Week 4: 2 sets of 26 kg × 8–12 superset" does now. A mixed one reads:
+**B7. Mixed plans read as a list (#7).** ☑ Built 2026-12-08 (N2), with Q4 answered as recommended: one function groups the sets for both screens. _Proposed (Q4):_ one line per group of identical sets, wherever a week's plan is summarised (the Prescriptions tab and the viewer). A plan with one group stays one line, as "Week 4: 2 sets of 26 kg × 8–12 superset" does now. A mixed one reads:
 
 ```
 Week 4:
@@ -146,8 +146,8 @@ _Approved by the author, 2026-12-08. One milestone per session, each checked on 
 
 | Status | # | Milestone | Contents |
 |---|---|---|---|
-| ◐ | N1 | Workout page | Built 2026-12-08 on `feature/n1-workout-page`; the author's phone check is still to do. A1, A2, A3. |
-| ☐ | N2 | Planning and wording | B1–B7. |
+| ☑ | N1 | Workout page | Built 2026-12-08 and checked on the author's phone after merging, the same day. A1, A2, A3; "+ Note" then moved onto the set's heading line at the author's request. |
+| ◐ | N2 | Planning and wording | Built 2026-12-08 on `feature/n2-planning-wording`; the author's phone check is still to do. B1–B7. |
 | ☐ | N3 | Home and Gym weights | C1, C2, C3. |
 | ☐ | N4 | Exercise library | D1. |
 | ☐ | M6 | Block transitions | From the first round, unchanged: G2, G3, D-3 Restart. |
