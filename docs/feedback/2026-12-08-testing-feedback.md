@@ -1,0 +1,174 @@
+# Testing Feedback — 2026-12-08
+
+_Source: the author's phone testing after M4c, sent 2026-12-08 and triaged the same day, with no code changed. Read this together with [`constitution.md`](../constitution.md), [`project-brief.md`](../project-brief.md) and the first round, [`2026-10-17-testing-feedback.md`](2026-10-17-testing-feedback.md). That file's process (§0) and Definition of Done (§5) apply here unchanged._
+
+**Status:** ☐ todo · ◐ in progress · ☑ done.
+
+**Labels:** **Agreed** means the author asked for it and there's no reason to push back. **Proposed** means my suggestion for how to do it, or a call the author hasn't made yet; §3 asks about each one that needs an answer.
+
+---
+
+## 1. What the code check found
+
+Four things the list didn't say:
+
+1. **A draft's name, length and final week can't be changed anywhere in the app (#10).** The API already accepts these changes (`PATCH /mesocycles/{id}`), and the app's API client has an `editMesocycle` function, but no screen calls it. So the brief's "editable while a draft" was true only of the API. Renaming the active mesocycle, which the brief also allows, can't be done either, for the same reason.
+2. **Two refusals show internal ids (#11).** Starting a draft while another mesocycle is active says "Athlete already has an active mesocycle (id=11)". Starting a workout while one is open says "A session is already in progress (id=…)". Both messages were written for API clients, and the app shows server messages as they are.
+3. **New exercises would never reach production (#15).** The seed adds its example exercises only to an empty library, and production's library isn't empty. M2 found the same bug in the muscle seed.
+4. **The Gym weights explanation lives in the edit form (#13).** That's why every type's Edit repeats it, barbell example included.
+
+## 2. Items
+
+Numbers in brackets (#n) refer to the author's list in the appendix.
+
+### A. Workout page
+
+**A1. Notes take too much room (#1).** ☐ _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
+
+**A2. Collapse exercises (#8).** ☐ _Proposed:_
+- Tapping an exercise's name collapses its sets, leaving the name and "2/4 sets"; tapping again opens them.
+- A "Collapse all" button at the top shows the whole workout at a glance.
+- Exercises with every set logged start collapsed when the page opens. They don't collapse the moment the last set is logged, so a card doesn't jump away under your thumb.
+
+**A3. Correct a logged set (#12).** ☐
+- _Agreed:_ during a workout, tap a logged set to change its weight, reps, RPE or note, or to remove it, which makes it unlogged again. Removing asks first.
+- _Proposed (Q1):_ the same for workouts already completed in the active mesocycle, from the viewer's Workouts list, including logging a set you forgot.
+  - The engine then redoes the weeks it owns from the corrected numbers, exactly as if they'd been logged right the first time. That's cheap, because the engine already reruns from all history after every change (M4a's design).
+  - The effect is limited: the engine builds each week from the week before it, so a correction only changes later weeks that aren't trained yet.
+  - Finished mesocycles stay locked.
+- **Reversal:** M1 (2026-11-23) refused any change to a completed workout, "since that history already fed the engine". The M4b engine reruns from history, which removes that reason.
+- **For M5:** offline logging will have to queue corrections as well as new sets. Each correction targets one logged set by its id, which keeps it replayable.
+
+### B. Planning
+
+**B1. Change a draft's details (#10, finding 1).** ☐ _Proposed:_
+- An "Edit details" form on a draft, for its name, length and final week.
+- Renaming the active mesocycle from the viewer.
+- Shortening a draft removes the weeks past its new end. If any of them is yours, it asks first.
+
+**B2. Messages that name things (#11, finding 2).** ☐ _Agreed:_
+- "Push/Pull block is already running. Stop it before starting this one."
+- The same for a workout in progress, naming its day.
+- A sweep of the other refusals the app can show, for internal words such as "Mesocycle is 'active', not draft".
+
+**B3. Remove "All sets at once" (#2).** ☐ _Agreed._ This reverses that part of M4c (C4): most exercises mix set types, tempos and reps, so the shared row was usually empty. Duplicate, and Add set copying the previous set, both stay.
+
+**B4. Labels on the set type and tempo boxes (#3).** ☐ _Agreed:_ "Set type" and "Tempo" above them, like "Min reps", and the tempo choices read Normal, Slow, Explosive, Paused. Elsewhere tempo still reads "slow tempo", since there's no label there to say what it is.
+
+**B5. Length from 1 to 52 weeks, 4 by default (#4).** ☐
+- _Proposed (Q3):_ 1–52, with one rule: a 1-week mesocycle can only end Normal. Its only week is week 1, which you plan yourself, so there's no separate last week to deload or test.
+- No migration is needed: nothing in the database enforces 4–12.
+- **Reversal** of the 4–12 range (2026-08-29).
+- ⚠️ **Long blocks:** the preview keeps growing about 5% a week, one step at most, so the late weeks of a 20-week block preview far above what you'll lift. It's a preview: after each workout, the next week is reset from what you actually lifted.
+
+**B6. Final-week names (#5, #6).** ☐ _Agreed:_ one set of names everywhere: Normal, Reduced load, Rest, Strength test. They appear in the Final week list, in the line under a mesocycle's name ("4 weeks · Final week: Rest · Draft") in the builder and the viewer, and on Home's draft cards.
+
+**B7. Mixed plans read as a list (#7).** ☐ _Proposed (Q4):_ one line per group of identical sets, wherever a week's plan is summarised (the Prescriptions tab and the viewer). A plan with one group stays one line, as "Week 4: 2 sets of 26 kg × 8–12 superset" does now. A mixed one reads:
+
+```
+Week 4:
+20 kg × 8 warm-up paused tempo
+40 kg × 5 warm-up paused tempo
+3 sets of 50 kg × 8–10 superset slow tempo
+```
+
+### C. Home and Gym weights
+
+**C1. Collapse Drafts and History on Home (#9).** ☐ _Proposed (Q2):_
+- Tapping the Drafts or History heading collapses the section, which then shows its count ("Drafts · 3").
+- History starts collapsed and Drafts open. After that, Home remembers your choice on each phone.
+- I'd keep them on Home rather than give them their own pages. Collapsing gives the same short Home without another screen to go back and forth from.
+
+**C2. Gym weights texts (#13, finding 4).** ☐ _Agreed:_ your text under the title:
+
+> The weights your gym has for each type of equipment, so the plan only suggests weights you have available to load.
+> The first tier's "From" is the lightest weight.
+> "Every" is the jump in total weight.
+> Each tier runs until the next one starts.
+
+In each type's edit form, a hint for that type only. _Proposed wording (Q6), to check against your gym:_
+
+| Type | Hint |
+|---|---|
+| Barbell | With 1.25 kg plates, a barbell goes up 2.5 kg: one plate on each side. |
+| Dumbbell | Dumbbells every 1 kg up to 10 kg, then every 2 kg, are two tiers: from 1 kg every 1 kg, and from 10 kg every 2 kg. |
+| Cable Machine | A stack goes up one plate at a time, and a small add-on weight makes the step smaller. With 5 kg plates and a 2.5 kg add-on: every 2.5 kg. |
+| Machine | Pin-loaded machines go up by their stack's plates. On plate-loaded ones, two 1.25 kg plates add 2.5 kg. |
+| Kettlebell | Kettlebells often jump 4 kg: from 8 kg, every 4 kg. |
+| Plate | For exercises that hold one plate: for example from 5 kg, every 5 kg. |
+| Sled | The empty sled counts: for example from 20 kg, every 10 kg. |
+| Bodyweight | For weight you add with a belt or a vest: for example from 2.5 kg, every 2.5 kg. |
+| Band, Bosu | These aren't measured in kg, so there's usually nothing to set. |
+| Other | No hint. |
+
+**C3. A shorter Gym weights page (#14).** ☐ _Proposed:_ the types you've set for your gym show as cards, as now. Every other type sits in one "Set weights for…" list, which opens that type's card with its default. A new athlete sees only the explanation and the list.
+
+### D. Exercise library
+
+**D1. More exercises (#15, finding 3).** ☐ _Proposed:_
+- 48 common exercises, so every coarse muscle has several. Each gets its equipment, movement and muscle contributions in the existing seed's style: 1.0 for the main mover, 0.3 to 0.5 for helpers. Contributions are a model, not a measurement (constitution §4).
+- They go in through a one-time data migration that skips any name already in the library, so a built-in exercise you've renamed doesn't come back on the next deploy. The seed gets the same list for fresh databases.
+- The full list, with contributions, comes for your review at the start of that milestone.
+
+_Candidate names (Q5):_
+- **Chest:** Dumbbell Bench Press, Incline Dumbbell Bench Press, Machine Chest Press, Cable Fly, Pec Deck, Push-up, Dip.
+- **Back:** Barbell Row, One-Arm Dumbbell Row, Seated Cable Row, Chest-Supported Machine Row, Pull-up, Chin-up, Straight-Arm Cable Pulldown, Barbell Deadlift.
+- **Shoulders:** Barbell Overhead Press, Seated Dumbbell Shoulder Press, Machine Shoulder Press, Dumbbell Lateral Raise, Reverse Pec Deck, Face Pull.
+- **Biceps:** EZ-Bar Curl, Hammer Curl, Incline Dumbbell Curl, Machine Preacher Curl, Cable Curl.
+- **Triceps:** Cable Triceps Pushdown, EZ-Bar Skull Crusher, Close-Grip Bench Press, Overhead Dumbbell Triceps Extension.
+- **Quadriceps:** Leg Press, Hack Squat, Leg Extension, Bulgarian Split Squat, Dumbbell Walking Lunge, Goblet Squat.
+- **Hamstrings and glutes:** Romanian Deadlift, Lying Leg Curl, Seated Leg Curl, Barbell Hip Thrust, Hip Abduction Machine, 45° Back Extension.
+- **Calves:** Standing Calf Raise, Seated Calf Raise.
+- **Core:** Cable Crunch, Hanging Leg Raise, Ab Wheel Rollout.
+- **Warm-up:** Band Pull-Apart.
+
+---
+
+## 3. Questions for the author
+
+- **Q1. Correcting a completed workout (A3).** Yes, for the active mesocycle, from the viewer, with the engine redoing its weeks (recommended)? Or only during a workout?
+- **Q2. Home (C1).** Collapse the sections on Home (recommended), or move Drafts and History to their own pages?
+- **Q3. Length (B5).** 1–52 with the 1-week rule (recommended), or 2–52, which needs no rule?
+- **Q4. Mixed plans (B7).** One line per group (recommended: one function serves both screens), or leave it as it is?
+- **Q5. Exercises (D1).** Which of these have you already added yourself, under any name? Anything to add or drop?
+- **Q6. Gym weights (C2).** Does the hint wording match your gym?
+- **Q7. Order (§4).** Workout page first (recommended), or planning first if your next block starts soon?
+
+---
+
+## 4. Milestone plan
+
+_Proposed 2026-12-08, awaiting the author's approval. One milestone per session, each checked on a phone before the next starts._
+
+| Status | # | Milestone | Contents |
+|---|---|---|---|
+| ☐ | N1 | Workout page | A1, A2, A3. |
+| ☐ | N2 | Planning and wording | B1–B7. |
+| ☐ | N3 | Home and Gym weights | C1, C2, C3. |
+| ☐ | N4 | Exercise library | D1. |
+| ☐ | M6 | Block transitions | From the first round, unchanged: G2, G3, D-3 Restart. |
+| ☐ | M5 | Offline | From the first round. Deferred by the author on 2026-12-08. |
+
+**Why this order:** N1 comes first because it holds A3: today a mistyped set feeds the engine with no way to fix it. B1 and B2 are bugs, but each has a workaround: recreate the draft, and the message is clear apart from its id. If your current block ends before N2 is done, say so, and N2 and M6 move up.
+
+⚠️ **M5 is deferred, not dropped.** Logging with no connection is a constitution principle (§3), so the plan keeps M5 at the end rather than removing it. Until it ships, logging needs a connection and waits through Render's cold start after 15 idle minutes. Each workout-page feature added before it, A3 most of all, is one more thing its queue will have to replay.
+
+---
+
+## Appendix: the author's list, verbatim
+
+1. I don't like how "Notes" appear when logging a set in my phone, it seems to have a huge emphasis due to its huge size and placement compared to all the other logging components;
+2. While drafting a mesocycle, in the prescriptions page I don't find it pleasant to have "All sets at once", it seems to be a good idea but in practice almost all exercise will have a mixed types, mixed tempos, mixed min reps, and mixed max reps. Auto filling from the previous set as you implemented is enough;
+3. In the Prescriptions page from the Planning page while drafting a mesocycle, when filling the sets prescriptions on each exercise, there is a small title above the 3 boxes "Min reps", "Max reps", and "kg" and I think the two other boxes for set type and set tempo should also have a small title. By having a title, the values within the set tempo box should be "Normal", "Slow", "Explosive", and "Paused", instead of the current "normal tempo", "slow tempo", "explosive tempo", and "paused tempo";
+4. I don't think there is an advantage to have hardcoded the minimum and maximum allowed weeks for the length of mesocycles. If having it hardcoded is easier, maybe setting it to be from 1 to 52 (that is equal to 1 year). I want to change the default mesocycle duration from 8 weeks to 4 weeks;
+5. The options for Final week strategy are "Normal week", "Reduced load (deload)", "Rest (deload)", and "Strenght test" but I think there is no need to have the "(deload)" part in there, remove it;
+6. When drafting a mesocycle, its description is something like this "4 weeks Final week: Rest (deload) Draft", it also has "(deload)", remove it. Another example is "4 weeks Final week: Normal week Draft" but I think there is no need to have the "week" part from "Normal week" in there, remove it. Both instances also appear in the View mesocycle page;
+7. In the Plan section from the View mesocycle page, before pressing the exercise, i have the description "Week 4: 20 kg × 8 warm-up paused tempo, 40 kg × 5 warm-up paused tempo, 3 sets of 50 kg × 8–10 superset slow tempo" and i think this visual could be improved, when a prescription is simplier like "Week 4: 2 sets of 26 kg × 8–12 superset" the description is good but is not so pleasant when different sets are prescribed. I am not sure if I want to address this or let it be;
+8. In the workout page, I would like to have the possibility to minimize the sets from exercises. For instance, if my workout have a lot of different exercises with a lot of sets and i want to see the exercises in that workout, I have to scroll a lot to see them so an option to minimize them would be nice;
+9. In the Home menu I want to be able to minimize the mesocycles in "Draft" and in "History", minimize them or putting them in a different page;
+10. I was testing a feature and, for that, i created a draft mesocycle but, by mistake, I created with 8 weeks. When I tried to change the length of that draft mesocycle I notice that I was not able to do it, so I needed to create a new one;
+11. When I have a mesocycle active and I try to start a draft mesocycle, I get the expected error but the error message that is display for the user could be improved, having "(id=11)" does not help the user, maybe having the name of the active mesocycle would be better;
+12. In the workout page while doing a workout, if I make a mistake logging a set, I want to be able to change it. I am still deciding if I want to let users make these changes to an already completed workout while making sure the progression engine catch the changes and adjusts the progression and the preview. Maybe yes to give them that opportunity, maybe it would be a quality life change;
+13. In Gym weights page, I like the text, explaining the goal of this page, that you put below the title "Gym weights" but I don't like having the same text on every type of equipment, I rather have a longer text below the title like "The weights your gym has for each type of equipment, so the plan only suggests weights ypu have available to load.\nThe first tier's “From” is the lightest weight.\n“Every” is the jump in total weight.\nEach tier runs until the next one starts.". If there is a text on a type of equipment it should be specific to that type of equipment, for instance on Barbell could be "1.25 kg plates, a barbell goes up 2.5 kg, one plate on each side.";
+14. In Gym weights page, visual improvements can be done, it is not pleasant to open this page and be greeted with a huge list of type of equipment users never used, maybe having a drop down menu to select the ones the user wants to change or view;
+15. Improve the exercise list by adding more exercises;

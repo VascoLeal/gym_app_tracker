@@ -1,6 +1,6 @@
 # Project Brief — Living Document
 
-*Last updated: 2026-12-08 (M4b done; M4c, the planning screens, built). This file changes as the project evolves. See `constitution.md` for durable principles this brief must stay consistent with.*
+*Last updated: 2026-12-08 (M4c done; M5 deferred; second feedback round triaged). This file changes as the project evolves. See `constitution.md` for durable principles this brief must stay consistent with.*
 
 ## 1. Context & Constraints (current)
 
@@ -53,7 +53,7 @@ Everything in the Future Capabilities list below.
 - Exact schema-ready column choices for Future Capabilities backlog items — data-model design milestone.
 - Internal segment structure of heterogeneous set types (a drop set's individual load/rep segments, a myo-rep's activation set + mini-sets) — SetPrescription currently models these as a single row like any other set; needs its own design pass once Set Performance is being built, since the two should mirror each other.
 - Volume progression (adding sets across weeks, not just adjusting weight) — a legitimate, common hypertrophy technique the reference app (RP Hypertrophy) is known for; deliberately deferred out of the v1 progression engine to keep the auto-generated recommendation's reasoning simple (one variable changing, one sentence explaining why), not because it isn't valuable.
-- Real offline support (Dexie/IndexedDB, sync queue) — the Home/Workout screens are plain online-only React for now, deliberately. Sequenced this way so learning "fetch and display API data in React" and "make it work with zero connectivity" don't happen in the same step; offline is its own dedicated milestone once the online version is solid.
+- Real offline support (Dexie/IndexedDB, sync queue) — the Home/Workout screens are plain online-only React for now, deliberately. Sequenced this way so learning "fetch and display API data in React" and "make it work with zero connectivity" don't happen in the same step; offline is its own dedicated milestone once the online version is solid. Deferred by the author on 2026-12-08, until after the second feedback round and M6 (see Decisions Log).
 - ~~Deployment~~ — live since 2026-11-13, installed on both phones 2026-11-23. See Decisions Log and `deployment.md`.
 
 ## 4. Future Capabilities Backlog
@@ -79,6 +79,21 @@ Everything in the Future Capabilities list below.
 - Social features
 
 ## 5. Decisions Log
+
+- **2026-12-08** — **M4c is done:** the author checked it on their phone after merging. **M5 (offline) is deferred** at the author's request, since it isn't a priority now. ⚠️ Flagged: offline stays a constitution principle, so the plan keeps M5 at the end rather than dropping it, and the constitution is unchanged. Until it ships, logging needs a connection and waits through Render's cold start. The author sent a second round of testing feedback (15 points). It is triaged in `feedback/2026-12-08-testing-feedback.md`, with no code changed. **The code check found four things the feedback didn't say:**
+  - A draft's name, length and final week can't be changed anywhere in the app. The API accepts these changes, but no screen calls the app's `editMesocycle`, so the "editable while a draft" in §3 was true only of the API. Renaming the active mesocycle can't be done either.
+  - Two refusals show internal ids ("(id=11)"), because their messages were written for API clients.
+  - New example exercises would never reach production, because the seed only fills an empty library: the bug class M2 fixed for muscles.
+  - The Gym weights explanation lives in each type's edit form, so every type repeats the barbell example.
+
+  **Proposed plan, awaiting the author's approval and seven answers:**
+  - N1, the workout page: smaller notes, collapsing exercises, and correcting logged sets.
+  - N2, planning and wording: editing a draft's details, messages that name things, no "All sets at once" (reverses part of M4c's C4), labelled set type and tempo boxes, lengths of 1–52 weeks defaulting to 4 (reverses the 4–12 range), final-week names without "(deload)", and mixed plans shown as lists.
+  - N3, Home and Gym weights.
+  - N4, more exercises, through a one-time data migration.
+  - Then M6, then M5.
+
+  Correcting a completed workout would reverse M1's rule (2026-11-23) that completed workouts are final. That rule's reason was that their history had already fed the engine, and the M4b engine reruns from all history.
 
 - **2026-12-08** — **M4b is done:** the author checked both parts on their phone after merging. Built M4c (the planning screens) on `feature/m4c-planning-ui`; the author's phone check is still to do. **What changes for the athlete:**
   - **Planning a draft (C3):** each exercise on the Prescriptions tab shows week 1 first, the only week to fill in. The engine's weeks sit behind "Show weeks 2–N", each marked Preview, Adjusted or Yours, with the engine's reason behind "Why?". "Change" opens an engine week with its numbers filled in; saving makes it the athlete's, and the weeks after it are rebuilt at once. "Reset to auto" hands it back, after asking. The final week is named by its strategy, as in "Week 4 · Strength test · RPE 10".
