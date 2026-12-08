@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_athlete
 from app.api.schemas import (
+    CorrectLoggedSetRequest,
     LogSetRequest,
     PerformedExerciseResponse,
     PrescribedSetResponse,
@@ -11,28 +12,41 @@ from app.api.schemas import (
     WorkoutSessionSummaryResponse,
 )
 from app.application.session_service import (
+    InvalidLoggedSet,
     InvalidSessionState,
+    LoggedSetNotFound,
     MesocycleAlreadyComplete,
     MesocycleNotActive,
     SessionAlreadyInProgress,
     SessionNotFound,
     SetAlreadyLogged,
     SetPrescriptionMismatch,
+    SetsLocked,
     abandon_session,
     complete_session,
+    correct_logged_set,
     get_prescription_for,
     get_session,
     list_mesocycle_sessions,
     log_set,
+    remove_logged_set,
     start_session,
 )
 from app.application.mesocycle_service import MesocycleNotFound, day_number
 from app.domain.set_types import is_warmup
 from app.infrastructure.database import get_db
 from app.infrastructure.models import AthleteModel
-from app.infrastructure.session_models import WorkoutSessionModel
+from app.infrastructure.session_models import SetPerformanceModel, WorkoutSessionModel
 
 router = APIRouter(tags=["sessions"])
+
+
+def _logged_set_response(s: SetPerformanceModel) -> SetPerformanceResponse:
+    return SetPerformanceResponse(
+        id=s.id, set_prescription_id=s.set_prescription_id, set_number=s.set_number,
+        actual_weight=s.actual_weight, actual_reps=s.actual_reps, actual_rpe=s.actual_rpe,
+        notes=s.notes,
+    )
 
 
 def _session_to_response(db: Session, ws: WorkoutSessionModel) -> WorkoutSessionResponse:
@@ -64,15 +78,7 @@ def _session_to_response(db: Session, ws: WorkoutSessionModel) -> WorkoutSession
             plan_source=prescription.source if prescription is not None else None,
             plan_reason=prescription.reason if prescription is not None else None,
             prescribed_sets=prescribed_sets,
-            performed_sets=[
-                SetPerformanceResponse(
-                    id=s.id, set_prescription_id=s.set_prescription_id,
-                    set_number=s.set_number, actual_weight=s.actual_weight,
-                    actual_reps=s.actual_reps, actual_rpe=s.actual_rpe,
-                    notes=s.notes,
-                )
-                for s in pe.sets
-            ],
+            performed_sets=[_logged_set_response(s) for s in pe.sets],
         ))
 
     return WorkoutSessionResponse(
@@ -197,24 +203,73 @@ def log_set_route(
         ) from exc
     except SetPrescriptionMismatch as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="set_prescription_id doesn't belong to this exercise's slot for this week.",
         ) from exc
-    except InvalidSessionState as exc:
+    except InvalidLoggedSet as exc:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Session is '{exc.args[0]}', not in progress.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
+    except SetsLocked as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except SetAlreadyLogged as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This set has already been logged.",
         ) from exc
-    return SetPerformanceResponse(
-        id=s.id, set_prescription_id=s.set_prescription_id, set_number=s.set_number,
-        actual_weight=s.actual_weight, actual_reps=s.actual_reps, actual_rpe=s.actual_rpe,
-        notes=s.notes,
-    )
+    return _logged_set_response(s)
+
+
+@router.put("/set-performances/{set_performance_id}", response_model=SetPerformanceResponse)
+def correct_logged_set_route(
+    set_performance_id: int,
+    body: CorrectLoggedSetRequest,
+    db: Session = Depends(get_db),
+    current_athlete: AthleteModel = Depends(get_current_athlete),
+) -> SetPerformanceResponse:
+    """Corrects a logged set, during a workout or after it (while its
+    mesocycle is active). Every value is replaced, so a value left out is
+    cleared: sending the same correction twice gives the same set."""
+    try:
+        s = correct_logged_set(
+            db,
+            set_performance_id=set_performance_id,
+            athlete_id=current_athlete.id,
+            actual_weight=body.actual_weight,
+            actual_reps=body.actual_reps,
+            actual_rpe=body.actual_rpe,
+            notes=body.notes,
+        )
+    except LoggedSetNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Logged set not found."
+        ) from exc
+    except InvalidLoggedSet as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    except SetsLocked as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return _logged_set_response(s)
+
+
+@router.delete(
+    "/set-performances/{set_performance_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def remove_logged_set_route(
+    set_performance_id: int,
+    db: Session = Depends(get_db),
+    current_athlete: AthleteModel = Depends(get_current_athlete),
+) -> None:
+    """Unlogs a set, so its planned set shows as not logged again."""
+    try:
+        remove_logged_set(db, set_performance_id, current_athlete.id)
+    except LoggedSetNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Logged set not found."
+        ) from exc
+    except SetsLocked as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 @router.post("/workout-sessions/{session_id}/complete", response_model=WorkoutSessionResponse)

@@ -122,27 +122,22 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* A line between rows, whichever element each row is (a set that can be
+   tapped is a button, the open one a div). */
+.set-row + .set-row {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 
-.set-row:first-of-type {
-  padding-top: 0;
-  border-top: none;
-}
-
-.set-row-done {
-  gap: 4px;
-  color: var(--text);
-}
-
-/* Not-yet-logged sets are buttons: tapping one opens it for logging. */
-.set-row-pending {
+/* Sets that open when tapped: one not logged yet, to log it, or a logged
+   one, to correct it (A3). */
+.set-row-button {
   background: none;
   border: none;
-  border-top: 1px solid var(--border);
   border-radius: 0;
-  padding: 10px 0 0;
+  padding: 0;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -152,7 +147,13 @@ button:disabled {
   cursor: pointer;
 }
 
-.set-row-active {
+.set-row-done {
+  gap: 4px;
+  color: var(--text);
+}
+
+/* Two classes, to win over the line between rows above. */
+.set-row.set-row-active {
   margin: 0 -8px;
   padding: 10px 8px;
   border: 1px solid var(--accent-border);
@@ -160,24 +161,48 @@ button:disabled {
   background: var(--accent-bg);
 }
 
-.set-row-active:first-of-type {
-  padding-top: 10px;
-  border-top: 1px solid var(--accent-border);
+.set-row-action {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--accent);
 }
 
-.exercise-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.exercise-card-header h2 {
+/* The exercise's name opens and closes its card (A2). */
+.exercise-card-title {
   margin: 0;
+}
+
+.exercise-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.exercise-name {
+  flex: 1;
+}
+
+.exercise-chevron {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.collapse-all {
+  align-self: flex-end;
 }
 
 .set-progress {
   font-size: 14px;
+  font-weight: normal;
   color: var(--text);
   white-space: nowrap;
 }
@@ -256,6 +281,44 @@ button:disabled {
   color: var(--text-h);
   width: 100%;
   box-sizing: border-box;
+}
+
+/* One set's form, to log it or correct it. */
+.set-form {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 8px;
+}
+
+/* A note is the exception, so its box is small and only there when asked
+   for (A1). The text stays 16px, below which iOS zooms in on focus. */
+.set-form .set-note-input {
+  padding: 6px 10px;
+}
+
+.note-toggle {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  min-height: 40px;
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.set-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.set-form-actions button:first-child {
+  flex: 1;
+}
+
+.set-form .danger-link {
+  align-self: flex-start;
 }
 
 .workout-actions {
@@ -655,6 +718,35 @@ button:disabled {
 
 .viewer-session-exercise h4 {
   margin: 4px 0;
+}
+
+/* A workout's set: what was logged, and in a completed workout of the
+   active mesocycle, a button to change it at the end of the line (A3). */
+.viewer-set-result {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.viewer-set-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.template-card .viewer-weeks li.viewer-set-open {
+  align-items: stretch;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-bg);
+}
+
+.viewer-set-open .plan-hint {
+  margin: 0;
 }
 
 /* Gym weights (M4b part 1) */

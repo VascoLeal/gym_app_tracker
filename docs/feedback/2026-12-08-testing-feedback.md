@@ -23,14 +23,14 @@ Numbers in brackets (#n) refer to the author's list in the appendix.
 
 ### A. Workout page
 
-**A1. Notes take too much room (#1).** ☐ _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
+**A1. Notes take too much room (#1).** ☑ Built 2026-12-08 (N1). _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
 
-**A2. Collapse exercises (#8).** ☐ _Proposed:_
+**A2. Collapse exercises (#8).** ☑ Built 2026-12-08 (N1), as proposed. "Collapse all" shows only with two or more exercises, and reads "Expand all" once every one is collapsed. _Proposed:_
 - Tapping an exercise's name collapses its sets, leaving the name and "2/4 sets"; tapping again opens them.
 - A "Collapse all" button at the top shows the whole workout at a glance.
 - Exercises with every set logged start collapsed when the page opens. They don't collapse the moment the last set is logged, so a card doesn't jump away under your thumb.
 
-**A3. Correct a logged set (#12).** ☐
+**A3. Correct a logged set (#12).** ☑ Built 2026-12-08 (N1), with Q1 answered as recommended. On the workout page a logged set is tapped to change it; in the viewer, each set of a completed workout has a Change or Log button. Logged values are now checked too (weight 0–1000 kg, reps 0–100, RPE 1–10), so a slip such as 85 for RPE 8.5 is refused instead of cutting next week's weight.
 - _Agreed:_ during a workout, tap a logged set to change its weight, reps, RPE or note, or to remove it, which makes it unlogged again. Removing asks first.
 - _Proposed (Q1):_ the same for workouts already completed in the active mesocycle, from the viewer's Workouts list, including logging a set you forgot.
   - The engine then redoes the weeks it owns from the corrected numbers, exactly as if they'd been logged right the first time. That's cheap, because the engine already reruns from all history after every change (M4a's design).
@@ -134,15 +134,19 @@ _Candidate names (Q5):_
 - **Q6. Gym weights (C2).** Does the hint wording match your gym?
 - **Q7. Order (§4).** Workout page first (recommended), or planning first if your next block starts soon?
 
+### Answers (2026-12-08)
+
+The author answered all seven as recommended: corrections to completed workouts of the active mesocycle (Q1); collapsing on Home (Q2); 1–52 weeks with the 1-week rule (Q3); one line per group (Q4); the proposed Gym weights hints (Q6); the workout page first (Q7). For Q5 the author named no exercises of their own, so the full list is still reviewed at the start of N4, as planned.
+
 ---
 
 ## 4. Milestone plan
 
-_Proposed 2026-12-08, awaiting the author's approval. One milestone per session, each checked on a phone before the next starts._
+_Approved by the author, 2026-12-08. One milestone per session, each checked on a phone before the next starts._
 
 | Status | # | Milestone | Contents |
 |---|---|---|---|
-| ☐ | N1 | Workout page | A1, A2, A3. |
+| ◐ | N1 | Workout page | Built 2026-12-08 on `feature/n1-workout-page`; the author's phone check is still to do. A1, A2, A3. |
 | ☐ | N2 | Planning and wording | B1–B7. |
 | ☐ | N3 | Home and Gym weights | C1, C2, C3. |
 | ☐ | N4 | Exercise library | D1. |

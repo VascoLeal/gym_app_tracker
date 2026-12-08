@@ -66,26 +66,79 @@ const SESSION_30 = {
   }],
 };
 
+// The workout in progress: an unplanned Lat Pulldown with one set logged.
+const SESSION_31 = {
+  ...SESSION_30, id: 31, workout_template_id: 12, workout_template_name: "Pull", day_number: 2,
+  status: "in_progress", completed_at: null,
+  performed_exercises: [{
+    id: 62, template_exercise_id: 22, exercise_id: 2, exercise_name: "Lat Pulldown",
+    order_performed: 1, prescribed_sets: [],
+    performed_sets: [
+      { id: 81, set_prescription_id: null, set_number: 1, actual_weight: 40, actual_reps: 12,
+        actual_rpe: 7, notes: null },
+    ],
+  }],
+};
+
+// Every write is recorded and answered with no content, except a correction
+// to a logged set, which the next read of its workout shows, like the API.
 function serve(mesocycleOverrides: Record<string, unknown> = {}) {
   const writes: { method: string; url: string; body: unknown }[] = [];
+  const session30 = structuredClone(SESSION_30);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
       if (init?.method && init.method !== "GET") {
-        writes.push({ method: init.method, url, body: init.body ? JSON.parse(String(init.body)) : null });
+        const body = init.body ? JSON.parse(String(init.body)) : null;
+        writes.push({ method: init.method, url, body });
+        const corrected = init.method === "PUT" && url.match(/\/set-performances\/(\d+)$/);
+        if (corrected) {
+          const logged = session30.performed_exercises[0].performed_sets.find(
+            (s) => s.id === Number(corrected[1])
+          )!;
+          Object.assign(logged, body);
+          return json(logged);
+        }
         return new Response(null, { status: 204 });
       }
-      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
       if (url.endsWith("/mesocycles/5")) return json({ ...MESOCYCLE, ...mesocycleOverrides });
       if (url.endsWith("/mesocycles/5/sessions")) return json(SESSIONS);
       if (url.endsWith("/weeks/101/prescriptions")) return json(WEEK_1_PLANS);
       if (url.endsWith("/weeks/102/prescriptions")) return json(WEEK_2_PLANS);
       if (url.includes("/weeks/")) return json([]);
-      if (url.endsWith("/workout-sessions/30")) return json(SESSION_30);
+      if (url.endsWith("/workout-sessions/30")) return json(session30);
+      if (url.endsWith("/workout-sessions/31")) return json(SESSION_31);
       return new Response("{}", { status: 404 });
     })
   );
   return writes;
+}
+
+// How many times each address was read so far.
+function reads(): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [url, init] of vi.mocked(fetch).mock.calls) {
+    if (init?.method && init.method !== "GET") continue;
+    const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+    counts[path] = (counts[path] ?? 0) + 1;
+  }
+  return counts;
+}
+
+// Opens a workout in the Workouts list, by its training day's name.
+async function openWorkout(day: "Push" | "Pull") {
+  const row = (await screen.findAllByRole("button", { name: /Week 1 · Day \d of 2/ })).find((r) =>
+    r.textContent?.includes(day)
+  )!;
+  fireEvent.click(row);
+  const session = row.closest(".viewer-session") as HTMLElement;
+  await within(session).findAllByText(/^Done: /);
+  return within(session);
+}
+
+function setRow(session: ReturnType<typeof within>, setNumber: number) {
+  return within(session.getByText(new RegExp(`^Set ${setNumber} · target`)).closest("li") as HTMLElement);
 }
 
 describe("MesocycleViewerPage", () => {
@@ -171,6 +224,111 @@ describe("MesocycleViewerPage", () => {
     expect(await screen.findByText("Done: 60 kg × 9 @ RPE 8")).toBeTruthy();
     expect(screen.getByText("Set 2 · target 60 kg · 8–10 reps · RPE 7")).toBeTruthy();
     expect(screen.getAllByText("Not logged")).toHaveLength(2);
+  });
+
+  it("corrects a completed workout's set, then reloads the weeks the engine rebuilt (A3)", async () => {
+    const writes = serve();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+    const push = await openWorkout("Push");
+    const before = reads();
+
+    fireEvent.click(setRow(push, 2).getByRole("button", { name: "Change" }));
+    const form = setRow(push, 2);
+    expect(form.getByText(/The engine rebuilds the weeks after this workout/)).toBeTruthy();
+    expect(form.getByLabelText("kg")).toHaveProperty("value", "60");
+    expect(form.getByLabelText("reps")).toHaveProperty("value", "9");
+    expect(form.getByLabelText("RPE")).toHaveProperty("value", "8");
+    // One thing open at a time: no other set offers a change meanwhile.
+    expect(push.queryByRole("button", { name: /^(Change|Log)$/ })).toBeNull();
+
+    fireEvent.change(form.getByLabelText("reps"), { target: { value: "10" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    // The form closes once everything has reloaded, showing the new numbers.
+    await vi.waitFor(() => expect(setRow(push, 2).getByRole("button", { name: "Change" })).toBeTruthy());
+    expect(setRow(push, 2).getByText("Done: 60 kg × 10 @ RPE 8")).toBeTruthy();
+    expect(writes).toEqual([{
+      method: "PUT",
+      url: expect.stringContaining("/set-performances/71"),
+      body: { actual_weight: 60, actual_reps: 10, actual_rpe: 8, notes: null },
+    }]);
+    // The workout, its set count and the weeks after week 1 were read again.
+    const after = reads();
+    expect(after["/workout-sessions/30"]).toBe(before["/workout-sessions/30"] + 1);
+    expect(after["/mesocycles/5/sessions"]).toBe(before["/mesocycles/5/sessions"] + 1);
+    expect(after["/weeks/102/prescriptions"]).toBe(before["/weeks/102/prescriptions"] + 1);
+    expect(after["/weeks/103/prescriptions"]).toBe(before["/weeks/103/prescriptions"] + 1);
+    expect(after["/weeks/101/prescriptions"]).toBe(before["/weeks/101/prescriptions"]);
+  });
+
+  it("logs a set forgotten in a completed workout (A3)", async () => {
+    const writes = serve();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+    const push = await openWorkout("Push");
+
+    fireEvent.click(setRow(push, 3).getByRole("button", { name: "Log" }));
+    const form = setRow(push, 3);
+    expect(form.getByLabelText("kg")).toHaveProperty("value", "60");
+    expect(form.getByLabelText("reps")).toHaveProperty("value", "");
+    fireEvent.change(form.getByLabelText("reps"), { target: { value: "10" } });
+    fireEvent.change(form.getByLabelText("RPE"), { target: { value: "7" } });
+    fireEvent.click(form.getByRole("button", { name: "Log set" }));
+
+    await vi.waitFor(() =>
+      expect(writes).toEqual([{
+        method: "POST",
+        url: expect.stringContaining("/performed-exercises/61/sets"),
+        body: { set_prescription_id: 53, actual_weight: 60, actual_reps: 10, actual_rpe: 7, notes: null },
+      }])
+    );
+  });
+
+  it("removes a completed workout's set only after asking (A3)", async () => {
+    const writes = serve();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+    const push = await openWorkout("Push");
+
+    fireEvent.click(setRow(push, 2).getByRole("button", { name: "Change" }));
+    fireEvent.click(push.getByRole("button", { name: "Remove set" }));
+    expect(writes).toEqual([]);
+    fireEvent.click(within(push.getByRole("alertdialog")).getByRole("button", { name: "Remove set" }));
+
+    await vi.waitFor(() =>
+      expect(writes).toEqual([
+        { method: "DELETE", url: expect.stringContaining("/set-performances/71"), body: null },
+      ])
+    );
+  });
+
+  it("changes nothing in a workout in progress, and only one thing is open at a time", async () => {
+    serve();
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+
+    // The workout in progress is changed on the workout page instead.
+    const pull = await openWorkout("Pull");
+    expect(pull.getByText("Done: 40 kg × 12 @ RPE 7")).toBeTruthy();
+    expect(pull.queryByRole("button", { name: /^(Change|Log)$/ })).toBeNull();
+
+    const push = await openWorkout("Push");
+    fireEvent.click(screen.getByRole("button", { name: /Bench Press/ }));
+    const week2 = within(screen.getByText("Week 2 · RPE 10").closest("li") as HTMLElement);
+
+    // A set open for changing hides the plan's Change, and the other way round.
+    fireEvent.click(setRow(push, 2).getByRole("button", { name: "Change" }));
+    expect(week2.queryByRole("button", { name: "Change" })).toBeNull();
+    fireEvent.click(push.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(week2.getByRole("button", { name: "Change" }));
+    expect(push.queryByRole("button", { name: /^(Change|Log)$/ })).toBeNull();
+  });
+
+  it("can't change a finished mesocycle's workouts", async () => {
+    serve({ status: "completed", in_progress_session_id: null });
+    render(<MesocycleViewerPage mesocycleId={5} onDone={() => {}} />);
+
+    const push = await openWorkout("Push");
+    expect(push.getByText("Done: 60 kg × 9 @ RPE 8")).toBeTruthy();
+    expect(push.queryByRole("button", { name: /^(Change|Log)$/ })).toBeNull();
   });
 
   it("stops the mesocycle only after confirming, keeping it as history (D-3)", async () => {

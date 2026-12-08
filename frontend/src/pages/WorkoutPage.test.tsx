@@ -25,43 +25,97 @@ function prescribedSet(
   };
 }
 
+function loggedSet(
+  id: number,
+  setPrescriptionId: number | null,
+  overrides: Partial<SetPerformance> = {}
+): SetPerformance {
+  return {
+    id,
+    set_prescription_id: setPrescriptionId,
+    set_number: id,
+    actual_weight: 60,
+    actual_reps: 9,
+    actual_rpe: 8,
+    notes: null,
+    ...overrides,
+  };
+}
+
 type Plan = Pick<PerformedExercise, "plan_source" | "plan_reason">;
 
-// A fake backend holding one session with one exercise. It records every
-// logged set, and serves them back on the next GET like the real API.
-function serve(
-  prescribed: PrescribedSet[],
-  plan: Plan = { plan_source: "athlete", plan_reason: null }
-) {
-  const performed: SetPerformance[] = [];
-  const logged: Record<string, unknown>[] = [];
+interface FakeExercise {
+  name: string;
+  prescribed: PrescribedSet[];
+  performed?: SetPerformance[];
+  plan?: Plan;
+}
+
+interface Write {
+  method: string;
+  url: string;
+  body: Record<string, unknown> | null;
+}
+
+// A fake backend holding one in-progress session. It logs, corrects and
+// removes sets like the real API, serves them back on the next GET, and
+// records every write. Exercise ids are 1, 2 … in the order given.
+function serveExercises(exercises: FakeExercise[]): Write[] {
+  const writes: Write[] = [];
+  const state = exercises.map((e, i) => ({ ...e, id: i + 1, performed: [...(e.performed ?? [])] }));
+  let nextId = 500;
 
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === "POST" && url.includes("/performed-exercises/1/sets")) {
-        const body = JSON.parse(String(init.body));
-        logged.push(body);
-        const row = { id: performed.length + 1, set_number: performed.length + 1, ...body };
-        performed.push(row);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (method !== "GET") writes.push({ method, url, body });
+
+      const logInto = url.match(/\/performed-exercises\/(\d+)\/sets$/);
+      if (method === "POST" && logInto) {
+        const exercise = state.find((e) => e.id === Number(logInto[1]))!;
+        const row = { id: nextId, set_number: nextId, notes: null, ...body };
+        nextId += 1;
+        exercise.performed.push(row);
         return new Response(JSON.stringify(row), { status: 201 });
+      }
+      const loggedSetUrl = url.match(/\/set-performances\/(\d+)$/);
+      if (loggedSetUrl) {
+        const id = Number(loggedSetUrl[1]);
+        const exercise = state.find((e) => e.performed.some((s) => s.id === id))!;
+        const index = exercise.performed.findIndex((s) => s.id === id);
+        if (method === "DELETE") {
+          exercise.performed.splice(index, 1);
+          return new Response(null, { status: 204 });
+        }
+        exercise.performed[index] = { ...exercise.performed[index], ...body };
+        return new Response(JSON.stringify(exercise.performed[index]), { status: 200 });
       }
       return new Response(
         JSON.stringify({
           id: 1, mesocycle_id: 1, week_id: 1, week_number: 2, workout_template_id: 1,
           workout_template_name: "Push A", day_number: 1, training_days_per_week: 3,
           status: "in_progress", started_at: "2026-11-23T10:00:00Z", completed_at: null,
-          performed_exercises: [{
-            id: 1, template_exercise_id: 1, exercise_id: 1, exercise_name: "Bench Press",
-            order_performed: 1, ...plan, prescribed_sets: prescribed, performed_sets: performed,
-          }],
+          performed_exercises: state.map((e) => ({
+            id: e.id, template_exercise_id: e.id, exercise_id: e.id, exercise_name: e.name,
+            order_performed: e.id, ...(e.plan ?? { plan_source: "athlete", plan_reason: null }),
+            prescribed_sets: e.prescribed, performed_sets: e.performed,
+          })),
         }),
         { status: 200 }
       );
     })
   );
-  return logged;
+  return writes;
 }
+
+// One exercise, Bench Press, with nothing logged yet unless given.
+function serve(prescribed: PrescribedSet[], plan?: Plan, performed?: SetPerformance[]) {
+  return serveExercises([{ name: "Bench Press", prescribed, plan, performed }]);
+}
+
+const bodies = (writes: Write[]) => writes.map((w) => w.body);
 
 function activeSet() {
   const button = screen.getByRole("button", { name: "Log set" });
@@ -137,7 +191,7 @@ describe("WorkoutPage", () => {
   });
 
   it("logs a tapped set against its own prescription, even out of order", async () => {
-    const logged = serve([
+    const writes = serve([
       prescribedSet(101, 1, { target_weight: 60 }),
       prescribedSet(102, 2, { target_weight: 65 }),
     ]);
@@ -150,7 +204,7 @@ describe("WorkoutPage", () => {
     fill("RPE", "8");
     await logActiveSet("1/2 sets");
 
-    expect(logged).toEqual([
+    expect(bodies(writes)).toEqual([
       expect.objectContaining({ set_prescription_id: 102, actual_weight: 65, actual_reps: 8 }),
     ]);
     // The untouched set 1 is the one offered next.
@@ -188,7 +242,7 @@ describe("WorkoutPage", () => {
   });
 
   it("has no RPE input on a warm-up set and logs it without one", async () => {
-    const logged = serve([
+    const writes = serve([
       prescribedSet(101, 1, { set_type: "warmup_set", target_weight: 20, target_rpe: null }),
     ]);
     render(<WorkoutPage sessionId={1} onExit={() => {}} />);
@@ -198,8 +252,115 @@ describe("WorkoutPage", () => {
     fill("reps", "10");
     await logActiveSet("1/1 sets");
 
-    expect(logged).toEqual([
+    expect(bodies(writes)).toEqual([
       expect.objectContaining({ set_prescription_id: 101, actual_reps: 10, actual_rpe: null }),
     ]);
+  });
+
+  it("keeps the note box behind + Note until it's wanted (A1)", async () => {
+    const writes = serve([prescribedSet(101, 1), prescribedSet(102, 2)]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    expect(activeSet().queryByLabelText("Note")).toBeNull();
+    fireEvent.click(activeSet().getByRole("button", { name: "+ Note" }));
+    fill("Note", "Felt the left shoulder");
+    fill("reps", "9");
+    fill("RPE", "8");
+    await logActiveSet("1/2 sets");
+
+    expect(bodies(writes)).toEqual([expect.objectContaining({ notes: "Felt the left shoulder" })]);
+    // The next set's box is closed again, and the logged note still shows.
+    expect(activeSet().queryByLabelText("Note")).toBeNull();
+    expect(screen.getByText("Felt the left shoulder")).toBeTruthy();
+  });
+
+  it("corrects a logged set, which stays paired with its plan (A3)", async () => {
+    const writes = serve(
+      [prescribedSet(101, 1), prescribedSet(102, 2)],
+      undefined,
+      [loggedSet(71, 101, { actual_weight: 60, actual_reps: 9, actual_rpe: 8, notes: "Grip slipped" })]
+    );
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    fireEvent.click(screen.getByRole("button", { name: /Set 1.*Done: 60 kg × 9 @ RPE 8/ }));
+    const form = within(screen.getByRole("button", { name: "Save" }).closest(".set-row") as HTMLElement);
+    // Only this set is open: the next set waits until the correction is done.
+    expect(screen.queryByRole("button", { name: "Log set" })).toBeNull();
+    expect(form.getByLabelText("kg")).toHaveProperty("value", "60");
+    expect(form.getByLabelText("reps")).toHaveProperty("value", "9");
+    expect(form.getByLabelText("RPE")).toHaveProperty("value", "8");
+    expect(form.getByLabelText("Note")).toHaveProperty("value", "Grip slipped");
+
+    fireEvent.change(form.getByLabelText("reps"), { target: { value: "10" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Done: 60 kg × 10 @ RPE 8")).toBeTruthy();
+    expect(writes).toEqual([{
+      method: "PUT",
+      url: expect.stringContaining("/set-performances/71"),
+      body: { actual_weight: 60, actual_reps: 10, actual_rpe: 8, notes: "Grip slipped" },
+    }]);
+    // Set 2 is offered next again.
+    expect(screen.getByRole("button", { name: "Log set" })).toBeTruthy();
+  });
+
+  it("removes a logged set only after asking, and it can be logged again (A3)", async () => {
+    const writes = serve([prescribedSet(101, 1), prescribedSet(102, 2)], undefined, [loggedSet(71, 101)]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("1/2 sets");
+
+    fireEvent.click(screen.getByRole("button", { name: /Set 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove set" }));
+    expect(writes).toEqual([]);
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove set" }));
+
+    expect(await screen.findByText("0/2 sets")).toBeTruthy();
+    expect(writes).toEqual([
+      { method: "DELETE", url: expect.stringContaining("/set-performances/71"), body: null },
+    ]);
+    expect(activeSet().getByLabelText("kg")).toHaveProperty("value", "60");
+  });
+
+  it("collapses an exercise by tapping its name, or all of them at once (A2)", async () => {
+    serveExercises([
+      { name: "Bench Press", prescribed: [prescribedSet(101, 1)] },
+      { name: "Overhead Press", prescribed: [prescribedSet(201, 1)] },
+    ]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    const bench = await screen.findByRole("button", { name: /Bench Press/ });
+    const press = screen.getByRole("button", { name: /Overhead Press/ });
+    expect(screen.getAllByRole("button", { name: "Log set" })).toHaveLength(2);
+
+    fireEvent.click(bench);
+    expect(bench.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getAllByRole("button", { name: "Log set" })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(press.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Log set" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(screen.getAllByRole("button", { name: "Log set" })).toHaveLength(2);
+  });
+
+  it("opens with finished exercises collapsed, but doesn't collapse one as it's finished (A2)", async () => {
+    serveExercises([
+      { name: "Bench Press", prescribed: [prescribedSet(101, 1)], performed: [loggedSet(71, 101)] },
+      { name: "Overhead Press", prescribed: [prescribedSet(201, 1)] },
+    ]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+
+    const bench = await screen.findByRole("button", { name: /Bench Press/ });
+    const press = screen.getByRole("button", { name: /Overhead Press/ });
+    expect(bench.getAttribute("aria-expanded")).toBe("false");
+    expect(press.getAttribute("aria-expanded")).toBe("true");
+
+    fill("reps", "9");
+    fill("RPE", "8");
+    fireEvent.click(screen.getByRole("button", { name: "Log set" }));
+    await vi.waitFor(() => expect(press.textContent).toContain("1/1 sets"));
+    expect(press.getAttribute("aria-expanded")).toBe("true");
   });
 });

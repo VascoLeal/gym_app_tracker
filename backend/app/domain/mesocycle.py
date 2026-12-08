@@ -107,10 +107,11 @@ class ExercisePrescription:
     trained: bool = False
 
 
-# The limits a planned set must stay within. They catch typing slips, such as
-# 812 for 8-12, rather than encode any training rule.
+# The limits a planned or logged set must stay within (logged sets: see
+# domain/performance.py). They catch typing slips, such as 812 for 8-12,
+# rather than encode any training rule.
 MAX_REPS = 100
-MAX_TARGET_WEIGHT = 1000
+MAX_WEIGHT = 1000
 
 
 def set_problem(rep_range_min: int, rep_range_max: int, target_weight: float | None) -> str | None:
@@ -122,6 +123,6 @@ def set_problem(rep_range_min: int, rep_range_max: int, target_weight: float | N
         return f"Reps can be at most {MAX_REPS}."
     if rep_range_min > rep_range_max:
         return "A rep range's lower number can't be above its upper one."
-    if target_weight is not None and not 0 <= target_weight <= MAX_TARGET_WEIGHT:
-        return f"A weight must be between 0 and {MAX_TARGET_WEIGHT} kg."
+    if target_weight is not None and not 0 <= target_weight <= MAX_WEIGHT:
+        return f"A weight must be between 0 and {MAX_WEIGHT} kg."
     return None

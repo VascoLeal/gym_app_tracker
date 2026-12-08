@@ -271,6 +271,15 @@ class LogSetRequest(BaseModel):
     notes: str | None = None
 
 
+class CorrectLoggedSetRequest(BaseModel):
+    """Every value of a logged set, as corrected. Which planned set it was
+    logged against doesn't change."""
+    actual_weight: float | None = None
+    actual_reps: float | None = None
+    actual_rpe: float | None = None
+    notes: str | None = None
+
+
 class SetPerformanceResponse(BaseModel):
     id: int
     set_prescription_id: int | None

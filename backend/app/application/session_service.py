@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.application.mesocycle_service import (
@@ -9,6 +10,7 @@ from app.application.mesocycle_service import (
     total_required_sessions,
 )
 from app.application.progression_service import replan_slots
+from app.domain.performance import logged_set_problem
 from app.infrastructure.mesocycle_models import (
     ExercisePrescriptionModel,
     MesocycleModel,
@@ -62,6 +64,54 @@ class SetAlreadyLogged(Exception):
     log protects against a double tap now, and against a retried request
     once offline sync arrives."""
     pass
+
+
+class LoggedSetNotFound(Exception):
+    """Also raised for a logged set in another athlete's workout, as with
+    SessionNotFound."""
+    pass
+
+
+class SetsLocked(Exception):
+    """This workout's sets can't change any more. The message says why, in
+    words for the athlete."""
+    pass
+
+
+class InvalidLoggedSet(Exception):
+    """A logged value is out of range. The message says which, in words for
+    the athlete."""
+    pass
+
+
+def _assert_sets_can_change(workout_session: WorkoutSessionModel) -> None:
+    """A workout's sets can be logged, corrected and removed while it's in
+    progress, and after it's completed while its mesocycle is still active
+    (decided 2026-12-08, reversing M1's "completed workouts are final"). The
+    engine builds every week from history, so rerunning it after a correction
+    gives what it would have given had the right numbers been logged first.
+    An abandoned workout, and every workout of a mesocycle that has ended,
+    stay as they are."""
+    if workout_session.status == "abandoned":
+        raise SetsLocked("This workout was abandoned, so its sets can't be changed.")
+    if workout_session.mesocycle.status != "active":
+        raise SetsLocked("This mesocycle has ended, so its workouts can't be changed.")
+
+
+def _replan_if_completed(db: Session, performed_exercise: PerformedExerciseModel) -> None:
+    """A completed workout has already fed the engine, so a change to it
+    reruns the engine for that exercise, in the same transaction. One still
+    in progress hasn't: the engine reads it when it's completed."""
+    workout_session = performed_exercise.workout_session
+    if workout_session.status == "completed" and performed_exercise.template_exercise_id is not None:
+        replan_slots(db, workout_session.mesocycle_id, [performed_exercise.template_exercise_id])
+
+
+def _owned_logged_set(db: Session, set_performance_id: int, athlete_id: int) -> SetPerformanceModel:
+    logged = db.query(SetPerformanceModel).filter(SetPerformanceModel.id == set_performance_id).first()
+    if logged is None or logged.performed_exercise.workout_session.mesocycle.athlete_id != athlete_id:
+        raise LoggedSetNotFound(set_performance_id)
+    return logged
 
 
 def start_session(db: Session, mesocycle_id: int, athlete_id: int) -> WorkoutSessionModel:
@@ -130,10 +180,11 @@ def log_set(
     if performed_exercise is None or performed_exercise.workout_session.mesocycle.athlete_id != athlete_id:
         raise SessionNotFound(performed_exercise_id)
 
-    # A completed or abandoned session is history; adding to it would change
-    # what the progression engine already decided from it.
-    if performed_exercise.workout_session.status != "in_progress":
-        raise InvalidSessionState(performed_exercise.workout_session.status)
+    # Into a completed workout too, for a set forgotten before Complete.
+    _assert_sets_can_change(performed_exercise.workout_session)
+    problem = logged_set_problem(actual_weight, actual_reps, actual_rpe)
+    if problem is not None:
+        raise InvalidLoggedSet(problem)
 
     if set_prescription_id is not None:
         prescription_set = (
@@ -163,25 +214,70 @@ def log_set(
         if already_logged is not None:
             raise SetAlreadyLogged(set_prescription_id)
 
-    existing_count = (
-        db.query(SetPerformanceModel)
+    # The order sets were logged in. One past the highest rather than one past
+    # the count, so a number freed by removing a set is never handed out twice.
+    highest = (
+        db.query(func.max(SetPerformanceModel.set_number))
         .filter(SetPerformanceModel.performed_exercise_id == performed_exercise_id)
-        .count()
+        .scalar()
     )
 
     set_performance = SetPerformanceModel(
         performed_exercise_id=performed_exercise_id,
         set_prescription_id=set_prescription_id,
-        set_number=existing_count + 1,
+        set_number=(highest or 0) + 1,
         actual_weight=actual_weight,
         actual_reps=actual_reps,
         actual_rpe=actual_rpe,
         notes=notes,
     )
     db.add(set_performance)
+    _replan_if_completed(db, performed_exercise)
     db.commit()
     db.refresh(set_performance)
     return set_performance
+
+
+def correct_logged_set(
+    db: Session,
+    set_performance_id: int,
+    athlete_id: int,
+    actual_weight: float | None,
+    actual_reps: float | None,
+    actual_rpe: float | None,
+    notes: str | None,
+) -> SetPerformanceModel:
+    """Replaces every value of one logged set, as the form shows them all. It
+    stays paired with the same planned set, so the comparison with the plan
+    still holds."""
+    logged = _owned_logged_set(db, set_performance_id, athlete_id)
+    _assert_sets_can_change(logged.performed_exercise.workout_session)
+    problem = logged_set_problem(actual_weight, actual_reps, actual_rpe)
+    if problem is not None:
+        raise InvalidLoggedSet(problem)
+
+    logged.actual_weight = actual_weight
+    logged.actual_reps = actual_reps
+    logged.actual_rpe = actual_rpe
+    logged.notes = notes
+    _replan_if_completed(db, logged.performed_exercise)
+    db.commit()
+    db.refresh(logged)
+    return logged
+
+
+def remove_logged_set(db: Session, set_performance_id: int, athlete_id: int) -> None:
+    """Unlogs one set: its planned set can then be logged again. In a
+    completed workout the engine then reads it as not logged, which holds a
+    working set's exercise at its weights (docs/progression-engine.md §6,
+    rule 2)."""
+    logged = _owned_logged_set(db, set_performance_id, athlete_id)
+    performed_exercise = logged.performed_exercise
+    _assert_sets_can_change(performed_exercise.workout_session)
+
+    db.delete(logged)
+    _replan_if_completed(db, performed_exercise)
+    db.commit()
 
 
 def complete_session(db: Session, session_id: int, athlete_id: int) -> WorkoutSessionModel:
