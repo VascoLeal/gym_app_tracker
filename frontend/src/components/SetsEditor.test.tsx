@@ -35,7 +35,7 @@ function set(n: number) {
 function values(n: number) {
   const fields = set(n);
   return {
-    type: (fields.getByRole("combobox", { name: `Set ${n} type` }) as HTMLSelectElement).value,
+    type: (fields.getByLabelText("Set type") as HTMLSelectElement).value,
     min: (fields.getByLabelText("Min reps") as HTMLInputElement).value,
     max: (fields.getByLabelText("Max reps") as HTMLInputElement).value,
     kg: (fields.getByLabelText("kg") as HTMLInputElement).value,
@@ -76,30 +76,42 @@ describe("SetsEditor", () => {
     expect(saveable().map((s) => s.id)).toEqual([1, undefined, 2]);
   });
 
-  it("changes every set at once, leaving weights alone (C4)", () => {
+  it("labels the set type and tempo boxes, and names each tempo plainly (B4)", () => {
+    render(<Editor initial={[saved(1, "warmup_set", 5, 5, 60)]} />);
+
+    const setType = set(1).getByLabelText("Set type") as HTMLSelectElement;
+    const tempo = set(1).getByLabelText("Tempo") as HTMLSelectElement;
+    expect(setType.value).toBe("warmup_set");
+    expect(Array.from(tempo.options, (o) => [o.value, o.textContent])).toEqual([
+      ["normal", "Normal"],
+      ["slow", "Slow"],
+      ["explosive", "Explosive"],
+      ["paused", "Paused"],
+    ]);
+
+    fireEvent.change(tempo, { target: { value: "paused" } });
+    expect(saveable()[0].tempo).toBe("paused");
+  });
+
+  it("changes sets one at a time, with no row for every set at once (B3)", () => {
     render(
       <Editor
         initial={[saved(1, "straight_set", 6, 8, 80), saved(2, "straight_set", 8, 10, 90)]}
       />
     );
-    const every = within(screen.getByRole("group", { name: "All sets at once" }));
-    // The sets' rep ranges differ, so the shared box shows none.
-    expect((every.getByLabelText("Min reps") as HTMLInputElement).value).toBe("");
 
-    fireEvent.change(every.getByLabelText("Min reps"), { target: { value: "10" } });
-    fireEvent.change(every.getByLabelText("Max reps"), { target: { value: "12" } });
-    fireEvent.change(every.getByRole("combobox", { name: "Set type for every set" }), {
-      target: { value: "drop_set" },
-    });
-
-    expect(values(1)).toEqual({ type: "drop_set", min: "10", max: "12", kg: "80" });
-    expect(values(2)).toEqual({ type: "drop_set", min: "10", max: "12", kg: "90" });
+    expect(screen.queryByText(/All sets at once/)).toBeNull();
+    expect(screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Set 1",
+      "Set 2",
+    ]);
+    fireEvent.change(set(2).getByLabelText("Set type"), { target: { value: "drop_set" } });
+    expect([values(1).type, values(2).type]).toEqual(["straight_set", "drop_set"]);
   });
 
-  it("only offers All sets at once and Remove when there's more than one set", () => {
+  it("only offers Remove when there's more than one set", () => {
     render(<Editor initial={[saved(1, "straight_set", 8, 10, 100)]} />);
 
-    expect(screen.queryByRole("group", { name: "All sets at once" })).toBeNull();
     expect((set(1).getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

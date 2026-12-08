@@ -13,9 +13,11 @@ import {
   startMesocycle,
   type Mesocycle,
 } from "../api/mesocycles";
+import { EditDraftDetails } from "../components/EditDraftDetails";
 import { ExercisePicker } from "../components/ExercisePicker";
-import { FINAL_WEEK_STRATEGIES } from "../constants";
-import { finalWeekLabel, statusLabel } from "../format";
+import { MesocycleDetailsForm } from "../components/MesocycleDetailsForm";
+import { DEFAULT_WEEKS, FINAL_WEEK_STRATEGIES } from "../constants";
+import { finalWeekLabel, statusLabel, weeksLabel } from "../format";
 import { PrescriptionsSection } from "./PrescriptionsSection";
 
 // A plain <select> for adding one more exercise to an already-created
@@ -267,6 +269,7 @@ function TemplatesSection({
 
 // Step 1 asks for three things only. Training days come next, on the draft's
 // own page, so nothing about the week's shape has to be decided up front.
+// Nothing is saved until "Create draft", so cancelling just leaves.
 function NewMesocycleForm({
   token,
   onCreated,
@@ -276,66 +279,21 @@ function NewMesocycleForm({
   onCreated: (mesocycle: Mesocycle) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [numberOfWeeks, setNumberOfWeeks] = useState(8);
-  const [finalWeekStrategy, setFinalWeekStrategy] = useState(FINAL_WEEK_STRATEGIES[0]);
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const canSubmit = name.trim() !== "" && numberOfWeeks >= 4 && numberOfWeeks <= 12;
-
-  async function handleSubmit() {
-    if (!canSubmit) return;
-    setError(null);
-    setIsSubmitting(true);
-    try {
-      const mesocycle = await createMesocycle(
-        { name, number_of_weeks: numberOfWeeks, final_week_strategy: finalWeekStrategy },
-        token
-      );
-      onCreated(mesocycle);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
-      setIsSubmitting(false);
-    }
-  }
-
   return (
     <div className="builder-screen">
       <h1>New mesocycle</h1>
       <p className="exercise-picker-meta">You'll add training days and exercises next.</p>
-      {error && <p className="auth-error">{error}</p>}
-      <label>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        Length (weeks, 4–12)
-        <input
-          type="number"
-          min={4}
-          max={12}
-          value={numberOfWeeks}
-          onChange={(e) => setNumberOfWeeks(Number(e.target.value))}
-        />
-      </label>
-      <label>
-        Final week
-        <select value={finalWeekStrategy} onChange={(e) => setFinalWeekStrategy(e.target.value)}>
-          {FINAL_WEEK_STRATEGIES.map((s) => (
-            <option key={s} value={s}>
-              {finalWeekLabel(s)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="button" disabled={!canSubmit || isSubmitting} onClick={handleSubmit}>
-        {isSubmitting ? "Creating…" : "Create draft"}
-      </button>
-      {/* Nothing is saved until "Create draft", so cancelling just leaves. */}
-      <button type="button" className="link-button" onClick={onCancel} disabled={isSubmitting}>
-        Cancel
-      </button>
+      <MesocycleDetailsForm
+        initial={{
+          name: "",
+          number_of_weeks: DEFAULT_WEEKS,
+          final_week_strategy: FINAL_WEEK_STRATEGIES[0],
+        }}
+        saveLabel="Create draft"
+        savingLabel="Creating…"
+        onSave={async (details) => onCreated(await createMesocycle(details, token))}
+        onCancel={onCancel}
+      />
     </div>
   );
 }
@@ -357,6 +315,7 @@ export function MesocycleBuilderPage({
   const [tab, setTab] = useState<"templates" | "prescriptions">("templates");
   const [error, setError] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -413,11 +372,34 @@ export function MesocycleBuilderPage({
       <button type="button" className="link-button back-link" onClick={onDone}>
         ← Home
       </button>
-      <h1>{mesocycle.name}</h1>
-      <p className="card-meta">
-        {mesocycle.number_of_weeks} weeks · Final week:{" "}
-        {finalWeekLabel(mesocycle.final_week_strategy)} · {statusLabel(mesocycle.status)}
-      </p>
+      {isEditingDetails ? (
+        <EditDraftDetails
+          mesocycle={mesocycle}
+          token={token}
+          onSaved={(updated) => {
+            setMesocycle(updated);
+            setIsEditingDetails(false);
+          }}
+          onCancel={() => setIsEditingDetails(false)}
+        />
+      ) : (
+        <>
+          <h1>{mesocycle.name}</h1>
+          <p className="card-meta">
+            {weeksLabel(mesocycle.number_of_weeks)} · Final week:{" "}
+            {finalWeekLabel(mesocycle.final_week_strategy)} · {statusLabel(mesocycle.status)}
+          </p>
+          {mesocycle.status === "draft" && (
+            <button
+              type="button"
+              className="small-button details-button"
+              onClick={() => setIsEditingDetails(true)}
+            >
+              Edit details
+            </button>
+          )}
+        </>
+      )}
       {error && <p className="auth-error">{error}</p>}
 
       <div className="builder-tabs">

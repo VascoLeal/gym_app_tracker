@@ -479,15 +479,16 @@ button:disabled {
   color: var(--text-h);
 }
 
-.set-fields select {
-  grid-column: span 3;
-}
-
 /* Beats `.builder-screen label`, which is larger and spaced for forms. */
 .set-fields label {
   grid-column: span 2;
   gap: 4px;
   font-size: 13px;
+}
+
+/* Set type and tempo: half the row each, labelled like the boxes below. */
+.set-fields .set-fields-choice {
+  grid-column: span 3;
 }
 
 /* 16px text: iPhones zoom into any smaller box when it's tapped. */
@@ -512,19 +513,6 @@ button:disabled {
 
 .set-fields-actions .small-button {
   flex: 1;
-}
-
-/* "All sets at once" changes every set, so it looks unlike a set. */
-.every-set {
-  border-style: dashed;
-}
-
-.every-set legend {
-  color: var(--text);
-}
-
-.every-set label {
-  grid-column: span 3;
 }
 
 /* Exercise library */
@@ -587,6 +575,23 @@ button:disabled {
   align-self: flex-start;
   min-height: 44px;
   text-decoration: none;
+}
+
+/* Edit details and Rename sit under a mesocycle's name, at its left. */
+.details-button {
+  align-self: flex-start;
+}
+
+/* A mesocycle's name, length and final week (B1). A fieldset, so the whole
+   form can wait while a question is asked; without its default frame. */
+.details-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
 }
 
 /* Draft cards read left to right; the active card above stays centred. */
@@ -879,6 +884,11 @@ button:disabled {
 .plan-week-sets {
   font-size: 15px;
   color: var(--text-h);
+}
+
+/* A mixed week's sets, one group of identical sets per line (B7). */
+.planned-sets-line {
+  display: block;
 }
 
 /* Who owns a week: yours stands out, a preview looks provisional. */

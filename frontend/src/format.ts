@@ -2,7 +2,7 @@
 // format what the server already decided; no training rules live here.
 import type { Mesocycle, Week } from "./api/mesocycles";
 import type { PrescribedSet, SetPerformance } from "./api/sessions";
-import { FINAL_WEEK_LABELS, FINAL_WEEK_TAGS, SET_TYPE_LABELS } from "./constants";
+import { FINAL_WEEK_LABELS, SET_TYPE_LABELS } from "./constants";
 
 // "Week 3 · Day 2 of 4". Weeks count sessions, not calendar time, so this
 // never shows a date.
@@ -14,6 +14,17 @@ export function finalWeekLabel(strategy: string): string {
   return FINAL_WEEK_LABELS[strategy] ?? strategy;
 }
 
+// "1 week", "4 weeks".
+export function weeksLabel(weeks: number): string {
+  return weeks === 1 ? "1 week" : `${weeks} weeks`;
+}
+
+// "week 2" or "weeks 2–5", for a sentence that names a run of weeks. A
+// block can be 2 weeks long, so the run can be a single week.
+export function weekRange(first: number, last: number): string {
+  return first === last ? `week ${first}` : `weeks ${first}–${last}`;
+}
+
 type WeekContext = Pick<Mesocycle, "number_of_weeks" | "final_week_strategy">;
 
 function isFinalWeek(week: Week, mesocycle: WeekContext): boolean {
@@ -21,9 +32,12 @@ function isFinalWeek(week: Week, mesocycle: WeekContext): boolean {
 }
 
 // A week's heading in a plan: "Week 3 · RPE 8", or "Week 8 · Strength test ·
-// RPE 10" for a final week that isn't a normal one.
+// RPE 10" for a final week that isn't a normal one. A normal final week is
+// just another week, so it isn't named.
 export function weekTitle(week: Week, mesocycle: WeekContext): string {
-  const tag = isFinalWeek(week, mesocycle) ? FINAL_WEEK_TAGS[mesocycle.final_week_strategy] : undefined;
+  const strategy = mesocycle.final_week_strategy;
+  const tag =
+    isFinalWeek(week, mesocycle) && strategy !== "normal" ? finalWeekLabel(strategy) : undefined;
   return [
     `Week ${week.week_number}`,
     tag,
@@ -55,7 +69,7 @@ export function repRangeLabel(min: number, max: number): string {
   return min === max ? `${min}` : `${min}–${max}`;
 }
 
-interface PlannedSet {
+export interface PlannedSet {
   set_type: string;
   tempo: string;
   rep_range_min: number;
@@ -93,9 +107,10 @@ export function describePerformed(performed: SetPerformance): string {
   return `${weight}${performed.actual_reps ?? "–"}${rpe}`;
 }
 
-// A whole exercise-week in one line, with repeated sets collapsed:
-// "20 kg × 10 warm-up, 3 sets of 60 kg × 8–10".
-export function summarizePlannedSets(sets: PlannedSet[]): string {
+// A whole exercise-week as groups of identical sets in a row, so repeats
+// collapse and a pyramid's steps stay apart: ["20 kg × 10 warm-up", "3 sets
+// of 60 kg × 8–10"]. Shown one group per line (B7; see PlannedSets).
+export function plannedSetGroups(sets: PlannedSet[]): string[] {
   const groups: { label: string; count: number }[] = [];
   for (const set of sets) {
     const label = plannedSetLabel(set);
@@ -103,7 +118,7 @@ export function summarizePlannedSets(sets: PlannedSet[]): string {
     if (last && last.label === label) last.count += 1;
     else groups.push({ label, count: 1 });
   }
-  return groups.map((g) => (g.count > 1 ? `${g.count} sets of ${g.label}` : g.label)).join(", ");
+  return groups.map((g) => (g.count > 1 ? `${g.count} sets of ${g.label}` : g.label));
 }
 
 // One tier of a gym's weights: "From 10 kg, every 2 kg". Which weights that

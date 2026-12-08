@@ -27,20 +27,30 @@ export const SET_TYPE_LABELS: Record<string, string> = {
 
 export const TEMPOS = ["normal", "slow", "explosive", "paused"];
 
+// The tempo box's choices. The box is labelled "Tempo", so the word isn't
+// repeated there; a set described elsewhere still reads "slow tempo" (B4).
+export const TEMPO_LABELS: Record<string, string> = {
+  normal: "Normal",
+  slow: "Slow",
+  explosive: "Explosive",
+  paused: "Paused",
+};
+
+// How long a mesocycle can be, in weeks, as the backend checks it
+// (app/domain/mesocycle.py). A new one starts at 4 (B5).
+export const MIN_WEEKS = 1;
+export const MAX_WEEKS = 52;
+export const DEFAULT_WEEKS = 4;
+
 // What a mesocycle's last week does. Only reduced_load and rest make it a
 // deload; the backend decides what each one means for training.
 export const FINAL_WEEK_STRATEGIES = ["normal", "reduced_load", "rest", "strength_test"];
 
+// One name for each, wherever it's shown: the Final week list, the line
+// under a mesocycle's name, and a final week's heading ("Week 8 · Rest").
+// A normal final week gets no heading of its own (B6).
 export const FINAL_WEEK_LABELS: Record<string, string> = {
-  normal: "Normal week",
-  reduced_load: "Reduced load (deload)",
-  rest: "Rest (deload)",
-  strength_test: "Strength test",
-};
-
-// How the final week is named in a list of weeks ("Week 8 · Strength test").
-// A normal final week isn't named: it's just another week.
-export const FINAL_WEEK_TAGS: Record<string, string> = {
+  normal: "Normal",
   reduced_load: "Reduced load",
   rest: "Rest",
   strength_test: "Strength test",

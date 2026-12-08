@@ -123,6 +123,30 @@ describe("PrescriptionsSection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("names the later weeks right in 2-week and 1-week blocks (B5)", async () => {
+    serve();
+    const twoWeeks = {
+      ...MESOCYCLE, number_of_weeks: 2, weeks: [WEEKS[0], { ...WEEKS[1], target_rpe: 10 }],
+    };
+    render(<PrescriptionsSection mesocycle={twoWeeks} token="test-token" />);
+    await screen.findByText("Week 1 · RPE 7");
+    expect(screen.getByText(/The engine previews the rest of the mesocycle from it/)).toBeTruthy();
+    expect(screen.getByText("Week 2 is filled in once week 1 is planned.")).toBeTruthy();
+    fireEvent.click(week(1).getByRole("button", { name: "Plan week 1" }));
+    expect(screen.getByText("The engine builds week 2 from week 1.")).toBeTruthy();
+    cleanup();
+
+    const oneWeek = { ...MESOCYCLE, number_of_weeks: 1, weeks: [WEEKS[0]] };
+    render(<PrescriptionsSection mesocycle={oneWeek} token="test-token" />);
+    await screen.findByText("Week 1 · RPE 7");
+    expect(screen.getByText(/It's this mesocycle's only week/)).toBeTruthy();
+    expect(screen.queryByText(/weeks? 2/)).toBeNull();
+    fireEvent.click(week(1).getByRole("button", { name: "Plan week 1" }));
+    // The editor is open, with no hint about weeks that don't exist.
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(document.querySelector(".plan-hint")).toBeNull();
+  });
+
   it("asks for week 1, then shows the engine's preview of the later weeks (C3)", async () => {
     const writes = serve();
     render(<PrescriptionsSection mesocycle={MESOCYCLE} token="test-token" />);
@@ -191,9 +215,12 @@ describe("PrescriptionsSection", () => {
         ],
       },
     });
-    expect(week(2).getByText("105 kg × 8–10, 102.5 kg × 8–10")).toBeTruthy();
+    // Mixed sets read as a list, one line each (B7).
+    expect(week(2).getByText("105 kg × 8–10")).toBeTruthy();
+    expect(week(2).getByText("102.5 kg × 8–10")).toBeTruthy();
     // The engine rebuilt week 3 from the athlete's week 2.
-    expect(week(3).getByText("110 kg × 8–10, 107.5 kg × 8–10")).toBeTruthy();
+    expect(week(3).getByText("110 kg × 8–10")).toBeTruthy();
+    expect(week(3).getByText("107.5 kg × 8–10")).toBeTruthy();
 
     fireEvent.click(week(2).getByRole("button", { name: "Reset to auto" }));
     const dialog = screen.getByRole("alertdialog");
