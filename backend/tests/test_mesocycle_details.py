@@ -297,7 +297,10 @@ def test_starting_a_draft_while_another_runs_names_the_running_one(
 
     assert response.status_code == 409
     detail = response.json()["detail"]
-    assert detail == "Push/Pull block is already running. Stop it before starting this one."
+    assert detail == (
+        "Only one mesocycle can run at a time, and “Push/Pull block” is running. "
+        "Stop it first (Home → View mesocycle → Stop mesocycle), then start this one."
+    )
     _in_the_athletes_words(detail)
 
 
