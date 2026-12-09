@@ -278,6 +278,30 @@ describe("WorkoutPage", () => {
     expect(screen.getByText("Felt the left shoulder")).toBeTruthy();
   });
 
+  it("closes the note box again with − Note, dropping what was typed", async () => {
+    const writes = serve([prescribedSet(101, 1), prescribedSet(102, 2)]);
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    fireEvent.click(activeSet().getByRole("button", { name: "+ Note" }));
+    fill("Note", "Wrong set");
+    // In the same place on the heading line.
+    const close = activeSet().getByRole("button", { name: "− Note" });
+    expect(close.closest(".set-form-heading")?.textContent).toMatch(/^Set 1/);
+    fireEvent.click(close);
+    expect(activeSet().queryByLabelText("Note")).toBeNull();
+
+    // Opened again, the box is empty.
+    fireEvent.click(activeSet().getByRole("button", { name: "+ Note" }));
+    expect(activeSet().getByLabelText("Note")).toHaveProperty("value", "");
+    fireEvent.click(activeSet().getByRole("button", { name: "− Note" }));
+    fill("reps", "9");
+    fill("RPE", "8");
+    await logActiveSet("1/2 sets");
+
+    expect(bodies(writes)).toEqual([expect.objectContaining({ notes: null })]);
+  });
+
   it("corrects a logged set, which stays paired with its plan (A3)", async () => {
     const writes = serve(
       [prescribedSet(101, 1), prescribedSet(102, 2)],
@@ -307,6 +331,31 @@ describe("WorkoutPage", () => {
     }]);
     // Set 2 is offered next again.
     expect(screen.getByRole("button", { name: "Log set" })).toBeTruthy();
+  });
+
+  it("removes a logged set's note with − Note when the correction is saved", async () => {
+    const writes = serve(
+      [prescribedSet(101, 1), prescribedSet(102, 2)],
+      undefined,
+      [loggedSet(71, 101, { actual_weight: 60, actual_reps: 9, actual_rpe: 8, notes: "Grip slipped" })]
+    );
+    render(<WorkoutPage sessionId={1} onExit={() => {}} />);
+    await screen.findByText("Bench Press");
+
+    fireEvent.click(screen.getByRole("button", { name: /Set 1.*Done: 60 kg × 9 @ RPE 8/ }));
+    const form = within(screen.getByRole("button", { name: "Save" }).closest(".set-row") as HTMLElement);
+    // A set with a note opens with it showing, so the button reads − Note.
+    fireEvent.click(form.getByRole("button", { name: "− Note" }));
+    expect(form.queryByLabelText("Note")).toBeNull();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() =>
+      expect(writes).toEqual([{
+        method: "PUT",
+        url: expect.stringContaining("/set-performances/71"),
+        body: { actual_weight: 60, actual_reps: 9, actual_rpe: 8, notes: null },
+      }])
+    );
   });
 
   it("removes a logged set only after asking, and it can be logged again (A3)", async () => {

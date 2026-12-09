@@ -29,7 +29,8 @@ function errorMessage(err: unknown): string {
 // The note sits behind "+ Note", since most sets don't have one (A1,
 // 2026-12-08); a set that has a note opens with it showing. "+ Note" is at
 // the end of the set's heading line, out of the way of the boxes, so the
-// form draws that line itself.
+// form draws that line itself. While the box is open the same button reads
+// "− Note" and closes it again (2026-12-09).
 export function SetForm({
   heading,
   children,
@@ -60,6 +61,14 @@ export function SetForm({
   const [error, setError] = useState<string | null>(null);
 
   const canSubmit = reps !== "" && (!asksForRpe || rpe !== "");
+
+  // "− Note" undoes "+ Note": the box closes and what was typed in it goes,
+  // so a set never keeps a note nobody can see. Correcting a set that has a
+  // note, this removes the note when the correction is saved.
+  function closeNote() {
+    setNotes("");
+    setIsNoteOpen(false);
+  }
 
   async function handleSubmit() {
     setError(null);
@@ -98,11 +107,14 @@ export function SetForm({
     <div className="set-form">
       <div className="set-form-heading">
         {heading}
-        {!isNoteOpen && (
-          <button type="button" className="note-toggle" onClick={() => setIsNoteOpen(true)}>
-            + Note
-          </button>
-        )}
+        <button
+          type="button"
+          className="note-toggle"
+          aria-expanded={isNoteOpen}
+          onClick={isNoteOpen ? closeNote : () => setIsNoteOpen(true)}
+        >
+          {isNoteOpen ? "− Note" : "+ Note"}
+        </button>
       </div>
       {children}
       <div className={asksForRpe ? "set-inputs" : "set-inputs set-inputs-2"}>

@@ -166,8 +166,8 @@ describe("MesocycleViewerPage", () => {
     const bench = screen.getByRole("button", { name: /Bench Press/ });
     expect(Array.from(bench.querySelectorAll(".planned-sets-line"), (l) => l.textContent)).toEqual([
       "Week 1:",
-      "20 kg × 8–10 warm-up",
-      "2 sets of 60 kg × 8–10",
+      "20 kg × 8–10 · warm-up · normal tempo",
+      "2 sets of 60 kg × 8–10 · straight · normal tempo",
     ]);
     expect(screen.getByText("Week 1: Not planned yet")).toBeTruthy();
 

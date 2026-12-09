@@ -162,7 +162,7 @@ describe("PrescriptionsSection", () => {
     fireEvent.change(kg(1), { target: { value: "100" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await vi.waitFor(() => expect(week(1).getByText("100 kg × 8–12")).toBeTruthy());
+    await vi.waitFor(() => expect(week(1).getByText("100 kg × 8–12 · straight · normal tempo")).toBeTruthy());
     expect(week(1).getByText("Yours")).toBeTruthy();
     expect(writes).toEqual([{
       method: "POST",
@@ -175,9 +175,9 @@ describe("PrescriptionsSection", () => {
 
     // Without a reload: the screen fetched every week after the saved one.
     fireEvent.click(screen.getByRole("button", { name: "Show weeks 2–3" }));
-    expect(week(2).getByText("105 kg × 8–12")).toBeTruthy();
+    expect(week(2).getByText("105 kg × 8–12 · straight · normal tempo")).toBeTruthy();
     expect(week(2).getByText("Preview")).toBeTruthy();
-    expect(week(3).getByText("110 kg × 8–12")).toBeTruthy();
+    expect(week(3).getByText("110 kg × 8–12 · straight · normal tempo")).toBeTruthy();
   });
 
   it("explains a preview week behind Why?", async () => {
@@ -194,7 +194,7 @@ describe("PrescriptionsSection", () => {
     const writes = serve({ week1: [100, 100] });
     render(<PrescriptionsSection mesocycle={MESOCYCLE} token="test-token" />);
     fireEvent.click(await screen.findByRole("button", { name: "Show weeks 2–3" }));
-    expect(week(2).getByText("2 sets of 105 kg × 8–10")).toBeTruthy();
+    expect(week(2).getByText("2 sets of 105 kg × 8–10 · straight · normal tempo")).toBeTruthy();
     expect(week(2).queryByRole("button", { name: "Reset to auto" })).toBeNull();
 
     fireEvent.click(week(2).getByRole("button", { name: "Change" }));
@@ -216,11 +216,11 @@ describe("PrescriptionsSection", () => {
       },
     });
     // Mixed sets read as a list, one line each (B7).
-    expect(week(2).getByText("105 kg × 8–10")).toBeTruthy();
-    expect(week(2).getByText("102.5 kg × 8–10")).toBeTruthy();
+    expect(week(2).getByText("105 kg × 8–10 · straight · normal tempo")).toBeTruthy();
+    expect(week(2).getByText("102.5 kg × 8–10 · straight · normal tempo")).toBeTruthy();
     // The engine rebuilt week 3 from the athlete's week 2.
-    expect(week(3).getByText("110 kg × 8–10")).toBeTruthy();
-    expect(week(3).getByText("107.5 kg × 8–10")).toBeTruthy();
+    expect(week(3).getByText("110 kg × 8–10 · straight · normal tempo")).toBeTruthy();
+    expect(week(3).getByText("107.5 kg × 8–10 · straight · normal tempo")).toBeTruthy();
 
     fireEvent.click(week(2).getByRole("button", { name: "Reset to auto" }));
     const dialog = screen.getByRole("alertdialog");
@@ -232,7 +232,7 @@ describe("PrescriptionsSection", () => {
     expect(writes[1]).toEqual({
       method: "POST", url: expect.stringContaining("/exercise-prescriptions/502/reset"), body: null,
     });
-    expect(week(2).getByText("2 sets of 105 kg × 8–10")).toBeTruthy();
+    expect(week(2).getByText("2 sets of 105 kg × 8–10 · straight · normal tempo")).toBeTruthy();
   });
 
   it("shows why the server refused a save, and keeps the changes open", async () => {
