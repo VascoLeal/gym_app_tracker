@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.main import app
 from app.infrastructure.database import Base, get_db
 from app.infrastructure.exercise_models import MuscleModel
-from app.infrastructure.seed_data import COARSE_MUSCLES, GRANULAR_MUSCLES, seed
+from app.infrastructure.seed_data import COARSE_MUSCLES, EXERCISES, GRANULAR_MUSCLES, seed
 
 
 @pytest.fixture()
@@ -44,7 +44,7 @@ def test_list_exercises_returns_seeded_data(client):
     names = {e["name"] for e in response.json()}
     assert "Barbell Bench Press" in names
     assert "Band External Rotation" in names
-    assert len(response.json()) == 8
+    assert len(response.json()) == len(EXERCISES)
 
 
 def test_incline_bench_shows_contribution_weighting(client):
