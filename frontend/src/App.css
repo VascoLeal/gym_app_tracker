@@ -798,6 +798,21 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* The page's explanation, one line each (C2). */
+.gym-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gym-intro p {
+  margin: 0;
+}
+
+.gym-hint {
+  margin: 0;
+}
+
 /* Beats the builder's `.template-card li`, which lays a row out side by side. */
 .template-card .gym-tiers li {
   flex-direction: column;
