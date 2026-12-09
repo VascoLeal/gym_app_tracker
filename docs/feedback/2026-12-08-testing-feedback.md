@@ -23,7 +23,7 @@ Numbers in brackets (#n) refer to the author's list in the appendix.
 
 ### A. Workout page
 
-**A1. Notes take too much room (#1).** ☑ Built 2026-12-08 (N1). After the phone check, "+ Note" moved onto the set's heading line, at its right end, at the author's request. _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
+**A1. Notes take too much room (#1).** ☑ Built 2026-12-08 (N1). After the phone check, "+ Note" moved onto the set's heading line, at its right end, at the author's request. After N2's check, the same button reads "− Note" while the box is open and closes it again, dropping what was typed (2026-12-09). _Proposed:_ a small "+ Note" button under the inputs opens the box. The box is one line and smaller than the number boxes. Notes already logged show as they do now.
 
 **A2. Collapse exercises (#8).** ☑ Built 2026-12-08 (N1), as proposed. "Collapse all" shows only with two or more exercises, and reads "Expand all" once every one is collapsed. _Proposed:_
 - Tapping an exercise's name collapses its sets, leaving the name and "2/4 sets"; tapping again opens them.
@@ -46,7 +46,7 @@ Numbers in brackets (#n) refer to the author's list in the appendix.
 - Renaming the active mesocycle from the viewer.
 - Shortening a draft removes the weeks past its new end. If any of them is yours, it asks first.
 
-**B2. Messages that name things (#11, finding 2).** ☑ Built 2026-12-08 (N2). A workout in progress reads "The Push A workout is already in progress. Continue it instead.", and Home reloads after a refused start, so its button turns into Continue Workout. The sweep covered every refusal the app can show, including not-found ones ("Training day not found.") and a second tap on Complete ("This workout is already completed."). _Agreed:_
+**B2. Messages that name things (#11, finding 2).** ☑ Built 2026-12-08 (N2). After the phone check, the start refusal states the rule and how to stop the running mesocycle: "Only one mesocycle can run at a time, and “Push/Pull block” is running. Stop it first (Home → View mesocycle → Stop mesocycle), then start this one." (2026-12-09). A workout in progress reads "The Push A workout is already in progress. Continue it instead.", and Home reloads after a refused start, so its button turns into Continue Workout. The sweep covered every refusal the app can show, including not-found ones ("Training day not found.") and a second tap on Complete ("This workout is already completed."). _Agreed:_
 - "Push/Pull block is already running. Stop it before starting this one."
 - The same for a workout in progress, naming its day.
 - A sweep of the other refusals the app can show, for internal words such as "Mesocycle is 'active', not draft".
@@ -63,7 +63,7 @@ Numbers in brackets (#n) refer to the author's list in the appendix.
 
 **B6. Final-week names (#5, #6).** ☑ Built 2026-12-08 (N2), as agreed. A final week's heading in a plan uses the same names ("Week 8 · Rest"); a normal final week has no heading of its own. _Agreed:_ one set of names everywhere: Normal, Reduced load, Rest, Strength test. They appear in the Final week list, in the line under a mesocycle's name ("4 weeks · Final week: Rest · Draft") in the builder and the viewer, and on Home's draft cards.
 
-**B7. Mixed plans read as a list (#7).** ☑ Built 2026-12-08 (N2), with Q4 answered as recommended: one function groups the sets for both screens. _Proposed (Q4):_ one line per group of identical sets, wherever a week's plan is summarised (the Prescriptions tab and the viewer). A plan with one group stays one line, as "Week 4: 2 sets of 26 kg × 8–12 superset" does now. A mixed one reads:
+**B7. Mixed plans read as a list (#7).** ☑ Built 2026-12-08 (N2), with Q4 answered as recommended: one function groups the sets for both screens. After the phone check, every line names its set type and tempo, Straight and Normal included, separated by "·": "3 sets of 50 kg × 8–10 · superset · slow tempo" (2026-12-09). _Proposed (Q4):_ one line per group of identical sets, wherever a week's plan is summarised (the Prescriptions tab and the viewer). A plan with one group stays one line, as "Week 4: 2 sets of 26 kg × 8–12 superset" does now. A mixed one reads:
 
 ```
 Week 4:
@@ -74,12 +74,12 @@ Week 4:
 
 ### C. Home and Gym weights
 
-**C1. Collapse Drafts and History on Home (#9).** ☐ _Proposed (Q2):_
+**C1. Collapse Drafts and History on Home (#9).** ☑ Built 2026-12-09 (N3), as proposed. The choice is kept in the phone's storage, like the login token. _Proposed (Q2):_
 - Tapping the Drafts or History heading collapses the section, which then shows its count ("Drafts · 3").
 - History starts collapsed and Drafts open. After that, Home remembers your choice on each phone.
 - I'd keep them on Home rather than give them their own pages. Collapsing gives the same short Home without another screen to go back and forth from.
 
-**C2. Gym weights texts (#13, finding 4).** ☐ _Agreed:_ your text under the title:
+**C2. Gym weights texts (#13, finding 4).** ☑ Built 2026-12-09 (N3), with the hints as proposed (Q6). Band and Bosu each get the shared hint worded for one type. _Agreed:_ your text under the title:
 
 > The weights your gym has for each type of equipment, so the plan only suggests weights you have available to load.
 > The first tier's "From" is the lightest weight.
@@ -101,7 +101,7 @@ In each type's edit form, a hint for that type only. _Proposed wording (Q6), to 
 | Band, Bosu | These aren't measured in kg, so there's usually nothing to set. |
 | Other | No hint. |
 
-**C3. A shorter Gym weights page (#14).** ☐ _Proposed:_ the types you've set for your gym show as cards, as now. Every other type sits in one "Set weights for…" list, which opens that type's card with its default. A new athlete sees only the explanation and the list.
+**C3. A shorter Gym weights page (#14).** ☑ Built 2026-12-09 (N3). Choosing a type from the list opens its form under the list, with the default filled in; Save makes it a card and Cancel puts it back. _Proposed:_ the types you've set for your gym show as cards, as now. Every other type sits in one "Set weights for…" list, which opens that type's card with its default. A new athlete sees only the explanation and the list.
 
 ### D. Exercise library
 
@@ -147,8 +147,8 @@ _Approved by the author, 2026-12-08. One milestone per session, each checked on 
 | Status | # | Milestone | Contents |
 |---|---|---|---|
 | ☑ | N1 | Workout page | Built 2026-12-08 and checked on the author's phone after merging, the same day. A1, A2, A3; "+ Note" then moved onto the set's heading line at the author's request. |
-| ◐ | N2 | Planning and wording | Built 2026-12-08 on `feature/n2-planning-wording`; the author's phone check is still to do. B1–B7. |
-| ☐ | N3 | Home and Gym weights | C1, C2, C3. |
+| ☑ | N2 | Planning and wording | Built 2026-12-08 and checked on the author's phone after merging, 2026-12-09. B1–B7. The check asked for four changes, made before N3: set type and tempo on every planned set, the start refusal's wording, "− Note", and Delete draft at the left of every draft card. |
+| ◐ | N3 | Home and Gym weights | Built 2026-12-09 on `feature/n3-home-gym-weights`; the author's phone check is still to do. C1, C2, C3. |
 | ☐ | N4 | Exercise library | D1. |
 | ☐ | M6 | Block transitions | From the first round, unchanged: G2, G3, D-3 Restart. |
 | ☐ | M5 | Offline | From the first round. Deferred by the author on 2026-12-08. |

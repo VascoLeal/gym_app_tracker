@@ -82,6 +82,8 @@ After the migrations and the seed, every build reruns the progression engine for
 
 **N2's deploy** has no migration, and nothing it changes is stored differently. Until the backend is live, the new app's lengths under 4 or over 12 weeks are refused, in the old backend's words ("Input should be greater than or equal to 4"), and its other refusals keep their old wording, ids included. Everything else, editing a draft's details and renaming included, works against either backend. An app still open from before keeps working against the new backend.
 
+**N3's deploy** has no migration. The only backend change is the start refusal's wording, so the app works against either backend; until the backend is live, a refused start reads as before. Which of Home's sections are open is kept on each phone, so the first time Home opens after the deploy, Drafts are open and History is closed.
+
 ## Adding or removing users
 
 `REGISTRATION_ALLOWED_EMAILS` only controls who can **create** an account. To let someone else in, add their email to the list on `voacs-api` (comma-separated, no spaces needed) and save; Render restarts the backend with the new list. They then register normally.
