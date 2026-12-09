@@ -63,10 +63,18 @@ function draftCard(name: string) {
   return within(screen.getByRole("heading", { name }).closest(".mesocycle-card") as HTMLElement);
 }
 
+// Each draft card's actions, left to right.
+function draftActions(name: string) {
+  const row = draftCard(name).getByRole("button", { name: "Delete draft" }).parentElement!;
+  return Array.from(row.children, (child) => child.textContent);
+}
+
 describe("HomePage", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    // Which sections are open is remembered on the phone (C1).
+    localStorage.clear();
   });
 
   it("shows the active block's week and day, and opens its viewer (D-2, D-4)", async () => {
@@ -128,7 +136,8 @@ describe("HomePage", () => {
     const onViewMesocycle = vi.fn();
     renderHome({ onViewMesocycle });
 
-    await screen.findByRole("heading", { name: "History" });
+    // History starts closed, saying how many it holds (C1).
+    fireEvent.click(await screen.findByRole("button", { name: "History · 2" }));
     const stopped = screen.getByRole("button", { name: /Winter Block/ });
     expect(stopped.textContent).toContain("Stopped · 6 weeks · 5 workouts done");
     expect(screen.getByRole("button", { name: /Autumn Block/ }).textContent).toContain(
@@ -181,7 +190,70 @@ describe("HomePage", () => {
     renderHome();
 
     await screen.findByText("Block A");
-    expect(screen.queryByRole("heading", { name: "History" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^History/ })).toBeNull();
+  });
+
+  it("opens and closes Drafts and History from their headings, and remembers it (C1)", async () => {
+    const list = [
+      ACTIVE,
+      mesocycle(2, "Block A"),
+      mesocycle(3, "Block B"),
+      mesocycle(9, "Winter Block", { status: "abandoned", sessions_completed: 5 }),
+    ];
+    serve(list);
+    renderHome();
+
+    // Drafts start open and History closed.
+    const drafts = await screen.findByRole("button", { name: "Drafts" });
+    expect(drafts.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Block A" })).toBeTruthy();
+    const history = screen.getByRole("button", { name: "History · 1" });
+    expect(history.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /Winter Block/ })).toBeNull();
+
+    fireEvent.click(drafts);
+    expect(screen.getByRole("button", { name: "Drafts · 2" }).getAttribute("aria-expanded")).toBe(
+      "false"
+    );
+    expect(screen.queryByRole("heading", { name: "Block A" })).toBeNull();
+    fireEvent.click(history);
+    expect(screen.getByRole("button", { name: /Winter Block/ })).toBeTruthy();
+    // The active block and New mesocycle stay whatever is closed.
+    expect(screen.getByRole("button", { name: "Start Workout" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New mesocycle" })).toBeTruthy();
+
+    // Home opened again on this phone: as it was left.
+    cleanup();
+    serve(list);
+    renderHome();
+    expect(await screen.findByRole("button", { name: "Drafts · 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Winter Block/ })).toBeTruthy();
+  });
+
+  it("starts from the defaults when what it remembered can't be read", async () => {
+    localStorage.setItem("voacs_home_sections", "{not json");
+    serve([mesocycle(2, "Block A"), mesocycle(9, "Winter Block", { status: "completed" })]);
+    renderHome();
+
+    expect((await screen.findByRole("button", { name: "Drafts" })).getAttribute("aria-expanded")).toBe(
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "History · 1" })).toBeTruthy();
+  });
+
+  it("keeps Delete draft first in its card's row however many drafts there are", async () => {
+    serve([mesocycle(2, "Block A")]);
+    renderHome();
+    await screen.findByText("Block A");
+    expect(draftActions("Block A")).toEqual(["Delete draft"]);
+
+    cleanup();
+    serve([mesocycle(2, "Block A"), mesocycle(3, "Block B")]);
+    renderHome();
+    await screen.findByText("Block B");
+    // Delete at the left, as with one draft; the arrows after it, at the right.
+    expect(draftActions("Block A")).toEqual(["Delete draft", "↑↓"]);
+    expect(draftActions("Block B")).toEqual(["Delete draft", "↑↓"]);
   });
 
   it("opens the gym weights screen", async () => {

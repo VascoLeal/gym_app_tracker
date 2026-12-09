@@ -167,12 +167,14 @@ button:disabled {
   color: var(--accent);
 }
 
-/* The exercise's name opens and closes its card (A2). */
+/* The exercise's name opens and closes its card (A2), and Home's Drafts
+   and History headings their sections (C1). */
 .exercise-card-title {
   margin: 0;
 }
 
-.exercise-toggle {
+.exercise-toggle,
+.section-toggle {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -187,7 +189,8 @@ button:disabled {
   text-align: left;
 }
 
-.exercise-name {
+.exercise-name,
+.section-toggle-title {
   flex: 1;
 }
 
@@ -623,6 +626,11 @@ button:disabled {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+/* The arrows stay at the right, also when Delete's question takes the row. */
+.draft-order {
+  margin-left: auto;
 }
 
 /* Destructive actions read as a link until tapped, then ask first. */
