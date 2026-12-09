@@ -167,12 +167,14 @@ button:disabled {
   color: var(--accent);
 }
 
-/* The exercise's name opens and closes its card (A2). */
+/* The exercise's name opens and closes its card (A2), and Home's Drafts
+   and History headings their sections (C1). */
 .exercise-card-title {
   margin: 0;
 }
 
-.exercise-toggle {
+.exercise-toggle,
+.section-toggle {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -187,7 +189,8 @@ button:disabled {
   text-align: left;
 }
 
-.exercise-name {
+.exercise-name,
+.section-toggle-title {
   flex: 1;
 }
 
@@ -625,6 +628,11 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+/* The arrows stay at the right, also when Delete's question takes the row. */
+.draft-order {
+  margin-left: auto;
+}
+
 /* Destructive actions read as a link until tapped, then ask first. */
 .danger-link {
   background: none;
@@ -788,6 +796,21 @@ button:disabled {
   border-color: var(--accent-border);
   color: var(--accent);
   white-space: nowrap;
+}
+
+/* The page's explanation, one line each (C2). */
+.gym-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gym-intro p {
+  margin: 0;
+}
+
+.gym-hint {
+  margin: 0;
 }
 
 /* Beats the builder's `.template-card li`, which lays a row out side by side. */

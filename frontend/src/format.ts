@@ -2,7 +2,7 @@
 // format what the server already decided; no training rules live here.
 import type { Mesocycle, Week } from "./api/mesocycles";
 import type { PrescribedSet, SetPerformance } from "./api/sessions";
-import { FINAL_WEEK_LABELS, SET_TYPE_LABELS } from "./constants";
+import { FINAL_WEEK_LABELS, SET_TYPE_LABELS, TEMPO_LABELS } from "./constants";
 
 // "Week 3 · Day 2 of 4". Weeks count sessions, not calendar time, so this
 // never shows a date.
@@ -77,17 +77,16 @@ export interface PlannedSet {
   target_weight: number | null;
 }
 
-// One planned set in a few characters, e.g. "60 kg × 8–10", "8–12 reps"
-// with no weight set, or "20 kg × 10 warm-up". Set type and tempo appear only
-// when they aren't the everyday straight set at normal tempo.
+// One planned set in a line: "60 kg × 8–10 · straight · normal tempo", or
+// "8–12 reps · warm-up · paused tempo" with no weight set. The set type and
+// tempo are always named, the everyday straight set at normal tempo too, so
+// every line reads the same way (2026-12-09).
 export function plannedSetLabel(set: PlannedSet): string {
   const reps = repRangeLabel(set.rep_range_min, set.rep_range_max);
   const load = set.target_weight != null ? `${set.target_weight} kg × ${reps}` : `${reps} reps`;
-  const extras = [
-    set.set_type === "straight_set" ? null : (SET_TYPE_LABELS[set.set_type] ?? set.set_type).toLowerCase(),
-    set.tempo === "normal" ? null : `${set.tempo} tempo`,
-  ].filter(Boolean);
-  return [load, ...extras].join(" ");
+  const setType = (SET_TYPE_LABELS[set.set_type] ?? set.set_type).toLowerCase();
+  const tempo = (TEMPO_LABELS[set.tempo] ?? set.tempo).toLowerCase();
+  return `${load} · ${setType} · ${tempo} tempo`;
 }
 
 // The server already sends no target RPE for warm-up sets.
@@ -108,8 +107,9 @@ export function describePerformed(performed: SetPerformance): string {
 }
 
 // A whole exercise-week as groups of identical sets in a row, so repeats
-// collapse and a pyramid's steps stay apart: ["20 kg × 10 warm-up", "3 sets
-// of 60 kg × 8–10"]. Shown one group per line (B7; see PlannedSets).
+// collapse and a pyramid's steps stay apart: ["20 kg × 10 · warm-up · normal
+// tempo", "3 sets of 60 kg × 8–10 · straight · slow tempo"]. Shown one group
+// per line (B7; see PlannedSets).
 export function plannedSetGroups(sets: PlannedSet[]): string[] {
   const groups: { label: string; count: number }[] = [];
   for (const set of sets) {

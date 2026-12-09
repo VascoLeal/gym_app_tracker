@@ -17,25 +17,40 @@ const straight = (weight: number | null, min = 8, max = 10) => ({
 });
 
 describe("format", () => {
-  it("labels a planned set with or without a weight", () => {
-    expect(plannedSetLabel(straight(60))).toBe("60 kg × 8–10");
-    expect(plannedSetLabel(straight(null, 8, 12))).toBe("8–12 reps");
-    expect(plannedSetLabel({ ...straight(20, 10, 10), set_type: "warmup_set", tempo: "slow" }))
-      .toBe("20 kg × 10 warm-up slow tempo");
+  it("labels a planned set, always naming its set type and tempo", () => {
+    // The everyday straight set at normal tempo is named like any other.
+    expect(plannedSetLabel(straight(60))).toBe("60 kg × 8–10 · straight · normal tempo");
+    expect(plannedSetLabel(straight(null, 8, 12))).toBe("8–12 reps · straight · normal tempo");
+    expect(plannedSetLabel({ ...straight(70), tempo: "slow" })).toBe(
+      "70 kg × 8–10 · straight · slow tempo"
+    );
+    expect(plannedSetLabel({ ...straight(24, 8, 12), set_type: "drop_set" })).toBe(
+      "24 kg × 8–12 · drop set · normal tempo"
+    );
+    expect(plannedSetLabel({ ...straight(20, 10, 10), set_type: "warmup_set", tempo: "paused" }))
+      .toBe("20 kg × 10 · warm-up · paused tempo");
   });
 
   it("groups repeated sets but keeps a pyramid's steps apart (B7)", () => {
-    expect(plannedSetGroups([straight(60), straight(60), straight(60)])).toEqual(["3 sets of 60 kg × 8–10"]);
+    const sn = " · straight · normal tempo";
+    expect(plannedSetGroups([straight(60), straight(60), straight(60)])).toEqual([
+      `3 sets of 60 kg × 8–10${sn}`,
+    ]);
     expect(plannedSetGroups([straight(20), straight(40), straight(40), straight(50)])).toEqual([
-      "20 kg × 8–10",
-      "2 sets of 40 kg × 8–10",
-      "50 kg × 8–10",
+      `20 kg × 8–10${sn}`,
+      `2 sets of 40 kg × 8–10${sn}`,
+      `50 kg × 8–10${sn}`,
     ]);
     // Only sets in a row group: the same set again later is its own line.
     expect(plannedSetGroups([straight(40), straight(50), straight(40)])).toEqual([
-      "40 kg × 8–10",
-      "50 kg × 8–10",
-      "40 kg × 8–10",
+      `40 kg × 8–10${sn}`,
+      `50 kg × 8–10${sn}`,
+      `40 kg × 8–10${sn}`,
+    ]);
+    // A different tempo is a different group.
+    expect(plannedSetGroups([straight(40), { ...straight(40), tempo: "slow" }])).toEqual([
+      `40 kg × 8–10${sn}`,
+      "40 kg × 8–10 · straight · slow tempo",
     ]);
   });
 

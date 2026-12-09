@@ -280,9 +280,14 @@ def start_mesocycle_route(
             detail="Can't start yet. " + " ".join(exc.args[0]),
         ) from exc
     except AthleteAlreadyHasActiveMesocycle as exc:
+        # States the rule, names the running one, and says how to stop it,
+        # since the athlete reads this in the draft's builder (2026-12-09).
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"{exc.args[0]} is already running. Stop it before starting this one.",
+            detail=(
+                f"Only one mesocycle can run at a time, and “{exc.args[0]}” is running. "
+                "Stop it first (Home → View mesocycle → Stop mesocycle), then start this one."
+            ),
         ) from exc
     return _mesocycle_to_response(db, mesocycle)
 
