@@ -105,22 +105,125 @@ In each type's edit form, a hint for that type only. _Proposed wording (Q6), to 
 
 ### D. Exercise library
 
-**D1. More exercises (#15, finding 3).** ☐ _Proposed:_
+**D1. More exercises (#15, finding 3).** ◐ Built 2026-12-09 (N4), with the 48 exercises below; the list awaits the author's review before merging, since exercises can't be deleted in the app. A name already in the library is skipped, ignoring case, spaces and punctuation, so "push up" counts as Push-up. _Proposed:_
 - 48 common exercises, so every coarse muscle has several. Each gets its equipment, movement and muscle contributions in the existing seed's style: 1.0 for the main mover, 0.3 to 0.5 for helpers. Contributions are a model, not a measurement (constitution §4).
 - They go in through a one-time data migration that skips any name already in the library, so a built-in exercise you've renamed doesn't come back on the next deploy. The seed gets the same list for fresh databases.
 - The full list, with contributions, comes for your review at the start of that milestone.
 
-_Candidate names (Q5):_
-- **Chest:** Dumbbell Bench Press, Incline Dumbbell Bench Press, Machine Chest Press, Cable Fly, Pec Deck, Push-up, Dip.
-- **Back:** Barbell Row, One-Arm Dumbbell Row, Seated Cable Row, Chest-Supported Machine Row, Pull-up, Chin-up, Straight-Arm Cable Pulldown, Barbell Deadlift.
-- **Shoulders:** Barbell Overhead Press, Seated Dumbbell Shoulder Press, Machine Shoulder Press, Dumbbell Lateral Raise, Reverse Pec Deck, Face Pull.
-- **Biceps:** EZ-Bar Curl, Hammer Curl, Incline Dumbbell Curl, Machine Preacher Curl, Cable Curl.
-- **Triceps:** Cable Triceps Pushdown, EZ-Bar Skull Crusher, Close-Grip Bench Press, Overhead Dumbbell Triceps Extension.
-- **Quadriceps:** Leg Press, Hack Squat, Leg Extension, Bulgarian Split Squat, Dumbbell Walking Lunge, Goblet Squat.
-- **Hamstrings and glutes:** Romanian Deadlift, Lying Leg Curl, Seated Leg Curl, Barbell Hip Thrust, Hip Abduction Machine, 45° Back Extension.
-- **Calves:** Standing Calf Raise, Seated Calf Raise.
-- **Core:** Cable Crunch, Hanging Leg Raise, Ab Wheel Rollout.
-- **Warm-up:** Band Pull-Apart.
+_The list, by main muscle: Q5's candidate names, unchanged. Barbell Deadlift moved from Back to Glutes, its main muscle._
+
+**Chest**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Dumbbell Bench Press | Dumbbell | horizontal push | compound | Chest 1.0 · Triceps 0.5 · Shoulders 0.3 |
+| Incline Dumbbell Bench Press | Dumbbell | horizontal push | compound | Chest 1.0 · Shoulders 0.5 · Triceps 0.3 |
+| Machine Chest Press | Machine | horizontal push | compound | Chest 1.0 · Triceps 0.5 · Shoulders 0.3 |
+| Cable Fly | Cable Machine | other | isolation | Chest 1.0 |
+| Pec Deck | Machine | other | isolation | Chest 1.0 |
+| Push-up | Bodyweight | horizontal push | compound | Chest 1.0 · Triceps 0.5 · Shoulders 0.3 |
+| Dip | Bodyweight | vertical push | compound | Chest 1.0 · Triceps 0.5 · Shoulders 0.3 |
+
+**Back**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Barbell Row | Barbell | horizontal pull | compound | Back 1.0 · Biceps 0.5 · Shoulders 0.3 |
+| One-Arm Dumbbell Row | Dumbbell | horizontal pull | compound | Back 1.0 · Biceps 0.5 · Shoulders 0.3 |
+| Seated Cable Row | Cable Machine | horizontal pull | compound | Back 1.0 · Biceps 0.5 · Shoulders 0.3 |
+| Chest-Supported Machine Row | Machine | horizontal pull | compound | Back 1.0 · Biceps 0.5 · Shoulders 0.3 |
+| Pull-up | Bodyweight | vertical pull | compound | Back 1.0 · Biceps 0.5 |
+| Chin-up | Bodyweight | vertical pull | compound | Back 1.0 · Biceps 0.5 |
+| Straight-Arm Cable Pulldown | Cable Machine | vertical pull | isolation | Back 1.0 |
+
+**Shoulders**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Barbell Overhead Press | Barbell | vertical push | compound | Shoulders 1.0 · Triceps 0.5 |
+| Seated Dumbbell Shoulder Press | Dumbbell | vertical push | compound | Shoulders 1.0 · Triceps 0.5 |
+| Machine Shoulder Press | Machine | vertical push | compound | Shoulders 1.0 · Triceps 0.5 |
+| Dumbbell Lateral Raise | Dumbbell | other | isolation | Shoulders 1.0 |
+| Reverse Pec Deck | Machine | other | isolation | Shoulders 1.0 · Back 0.3 |
+| Face Pull | Cable Machine | horizontal pull | isolation | Shoulders 1.0 · Back 0.3 |
+
+**Biceps**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| EZ-Bar Curl | Barbell | other | isolation | Biceps 1.0 |
+| Hammer Curl | Dumbbell | other | isolation | Biceps 1.0 |
+| Incline Dumbbell Curl | Dumbbell | other | isolation | Biceps 1.0 |
+| Machine Preacher Curl | Machine | other | isolation | Biceps 1.0 |
+| Cable Curl | Cable Machine | other | isolation | Biceps 1.0 |
+
+**Triceps**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Cable Triceps Pushdown | Cable Machine | other | isolation | Triceps 1.0 |
+| EZ-Bar Skull Crusher | Barbell | other | isolation | Triceps 1.0 |
+| Close-Grip Bench Press | Barbell | horizontal push | compound | Triceps 1.0 · Chest 0.5 · Shoulders 0.3 |
+| Overhead Dumbbell Triceps Extension | Dumbbell | other | isolation | Triceps 1.0 |
+
+**Quadriceps**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Leg Press | Machine | squat knee dominant | compound | Quadriceps 1.0 · Glutes 0.5 |
+| Hack Squat | Machine | squat knee dominant | compound | Quadriceps 1.0 · Glutes 0.5 |
+| Leg Extension | Machine | other | isolation | Quadriceps 1.0 |
+| Bulgarian Split Squat | Dumbbell | squat knee dominant | compound | Quadriceps 1.0 · Glutes 0.5 |
+| Dumbbell Walking Lunge | Dumbbell | squat knee dominant | compound | Quadriceps 1.0 · Glutes 0.5 |
+| Goblet Squat | Dumbbell | squat knee dominant | compound | Quadriceps 1.0 · Glutes 0.5 |
+
+**Glutes**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Barbell Deadlift | Barbell | squat hip dominant | compound | Glutes 1.0 · Hamstrings 0.5 · Back 0.5 · Quadriceps 0.3 |
+| Barbell Hip Thrust | Barbell | hip extension | compound | Glutes 1.0 · Hamstrings 0.3 |
+| Hip Abduction Machine | Machine | other | isolation | Glutes 1.0 |
+| 45° Back Extension | Bodyweight | hip extension | compound | Glutes 1.0 · Hamstrings 0.5 · Back 0.3 |
+
+**Hamstrings**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Romanian Deadlift | Barbell | squat hip dominant | compound | Hamstrings 1.0 · Glutes 0.5 · Back 0.3 |
+| Lying Leg Curl | Machine | knee flexion | isolation | Hamstrings 1.0 |
+| Seated Leg Curl | Machine | knee flexion | isolation | Hamstrings 1.0 |
+
+**Calves**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Standing Calf Raise | Machine | other | isolation | Calves 1.0 |
+| Seated Calf Raise | Machine | other | isolation | Calves 1.0 |
+
+**Core**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Cable Crunch | Cable Machine | other | isolation | Core 1.0 |
+| Hanging Leg Raise | Bodyweight | other | isolation | Core 1.0 |
+| Ab Wheel Rollout | Bodyweight | other | isolation | Core 1.0 |
+
+**Warm-up**
+
+| Exercise | Equipment | Movement | Type | Muscles |
+|---|---|---|---|---|
+| Band Pull-Apart | Band | other | warmup | Shoulders 1.0 · Back 0.3 |
+
+_Notes for the review:_
+- **The numbers:** 1.0 is the muscle the exercise is for, 0.5 a helper that does a big share of the work, and 0.3 a smaller share. They're the exercise editor's Primary, Secondary and Tertiary, so none shows as "Custom". They're a model, not a measurement (constitution §4): 0.5 follows the common "fractional sets" way of counting indirect work as half a set, and 0.3 is a heuristic.
+- **Squats and lunges don't list Hamstrings:** in a study of squat depth (Kubo et al., 2019), the quadriceps and glutes grew and the hamstrings didn't. The built-in Barbell Back Squat still lists Hamstrings at 0.3, from the original examples; that's yours to change in the app.
+- **Isolation exercises and the warm-up list one muscle,** unless a second clearly shares the work: the upper back in Reverse Pec Deck, Face Pull and Band Pull-Apart.
+- **Equipment decides which Gym weights an exercise moves on.** The EZ-bar exercises use Barbell, since they take the same plates. If your Barbell weights start at the Olympic bar's 20 kg, start them at the EZ bar's weight instead, or the plan treats 20 kg as the lightest EZ-bar weight. The bodyweight exercises can be planned without a weight: the engine then copies the plan forward and leaves the reps to you. Added weight moves on your Bodyweight steps.
+- **Movement** uses the existing list: "squat hip dominant" for the deadlifts, "hip extension" for the hip thrust and back extension, and "other" for exercises without a pattern of their own, such as curls and raises, as the original examples did. Leg Extension is "other", since the list has knee flexion but no knee extension.
+- **Tibialis gets no exercise,** since none of the candidates trained it. Say if you want one, such as a Tibialis Raise.
+- **Your dev database** has your own "Deadlift", so it would get Barbell Deadlift as well: the migration compares names, not exercises. It runs there the next time you run `uv run alembic upgrade head`.
+- ⚠️ **The builder's checklist** for a new training day lists every exercise, so it grows from 8 rows to 56: 4,775 px at phone width, or 5.7 screens, because each row stacks the box, the name and the equipment. N4 leaves it as it is. Either of two small changes would fix it: one line per exercise, about half as long, or a muscle list above it, like Gym weights' "Set weights for…", showing one muscle's exercises at a time. Say if you want either before merging.
 
 ---
 
@@ -148,8 +251,8 @@ _Approved by the author, 2026-12-08. One milestone per session, each checked on 
 |---|---|---|---|
 | ☑ | N1 | Workout page | Built 2026-12-08 and checked on the author's phone after merging, the same day. A1, A2, A3; "+ Note" then moved onto the set's heading line at the author's request. |
 | ☑ | N2 | Planning and wording | Built 2026-12-08 and checked on the author's phone after merging, 2026-12-09. B1–B7. The check asked for four changes, made before N3: set type and tempo on every planned set, the start refusal's wording, "− Note", and Delete draft at the left of every draft card. |
-| ◐ | N3 | Home and Gym weights | Built 2026-12-09 on `feature/n3-home-gym-weights`; the author's phone check is still to do. C1, C2, C3. |
-| ☐ | N4 | Exercise library | D1. |
+| ☑ | N3 | Home and Gym weights | Built 2026-12-09 and merged by the author the same day, who then started N4; no phone check was reported. C1, C2, C3. |
+| ◐ | N4 | Exercise library | Built 2026-12-09 on `feature/n4-exercise-library`; the author's review of the list (D1) and phone check are still to do. D1. |
 | ☐ | M6 | Block transitions | From the first round, unchanged: G2, G3, D-3 Restart. |
 | ☐ | M5 | Offline | From the first round. Deferred by the author on 2026-12-08. |
 

@@ -1,8 +1,8 @@
 import type { Exercise } from "../api/exercises";
 
-// The exercise library is currently just a handful of hardcoded examples
-// (see app/infrastructure/seed_data.py), so a plain checkbox list is enough
-// for now — no search/filter needed until the library actually grows.
+// A plain checkbox list of the whole library, in the server's order (by
+// name). That suited the original 8 exercises. With N4's 56 it runs to
+// several phone screens, flagged in docs/project-brief.md (2026-12-09).
 export function ExercisePicker({
   exercises,
   selectedIds,

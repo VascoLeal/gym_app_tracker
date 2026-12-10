@@ -84,6 +84,8 @@ After the migrations and the seed, every build reruns the progression engine for
 
 **N3's deploy** has no migration. The only backend change is the start refusal's wording, so the app works against either backend; until the backend is live, a refused start reads as before. Which of Home's sections are open is kept on each phone, so the first time Home opens after the deploy, Drafts are open and History is closed.
 
+**N4's deploy** includes a migration, so take a snapshot first. It changes no tables: it adds the 48 new exercises once, skipping any name already in your library (ignoring case, spaces and punctuation), and the build log says what it did, such as `Added 48 exercises.` The previous version reads the new exercises like any other, so the app keeps working throughout. Exercises can't be deleted in the app, and undoing the migration leaves them in place, which is why the list is reviewed before merging.
+
 ## Adding or removing users
 
 `REGISTRATION_ALLOWED_EMAILS` only controls who can **create** an account. To let someone else in, add their email to the list on `voacs-api` (comma-separated, no spaces needed) and save; Render restarts the backend with the new list. They then register normally.
